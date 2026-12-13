@@ -1,4 +1,4 @@
-/* Mascotte 3D v4 (rendu dessin 2D + réaction au défilement) — à inclure avec :
+/* Mascotte 3D v5 (rendu cartoon 2D, réaction au défilement, cascadeur de dos) — à inclure avec :
    <script type="module" src="mascotte3d/mascotte3d.js"></script> */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -32,27 +32,26 @@ function main() {
   box.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const D = 8;
-  const cam = new THREE.PerspectiveCamera(2 * Math.atan(CH * UPP / 2 / D) * 180 / Math.PI, CW / CH, 0.1, 50);
+  const HW = CW * UPP / 2, HH = CH * UPP / 2;
+  const cam = new THREE.OrthographicCamera(-HW, HW, HH, -HH, 0.1, 50);   // caméra sans perspective : rendu plus « dessin »
   cam.position.set(0, 1.4, D); cam.lookAt(0, 0.4, 0); cam.updateMatrixWorld();
-  const ray = new THREE.Vector3(-1, 0, 0.5).unproject(cam).sub(cam.position).normalize();
-  const EDGE = cam.position.x + ray.x * (-cam.position.z / ray.z);   // bord gauche de l'écran (plan z=0)
-  const EDGE_Z = EDGE * (D - 1.05) / D;                              // idem pour des mains placées devant (z=1.05)
+  const EDGE = -HW, EDGE_Z = EDGE;                                   // bord gauche de l'écran
   const PI = Math.PI;
-  scene.add(new THREE.AmbientLight(0xffffff, 0.5 * PI));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.45 * PI));
   const dl = new THREE.DirectionalLight(0xffffff, 0.6 * PI); dl.position.set(-2, 3, 4); scene.add(dl);
 
   // rendu « dessin » : 3 teintes plates + contour noir qui « tremble » légèrement comme un trait à la main
-  const ramp = new THREE.DataTexture(new Uint8Array([105, 185, 255]), 3, 1, THREE.RedFormat);
+  const ramp = new THREE.DataTexture(new Uint8Array([140, 255]), 2, 1, THREE.RedFormat);
   ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
   const skin = new THREE.MeshToonMaterial({ color: 0x7ccdf0, gradientMap: ramp });
   const ink = new THREE.MeshBasicMaterial({ color: 0x151515, side: THREE.BackSide });
   const hulls = [];
   const part = (geo, mat = skin, k = 1.065) => {
     const m = new THREE.Mesh(geo, mat), o = new THREE.Mesh(geo, ink);
-    o.scale.setScalar(k); o.userData.k = k; m.add(o); hulls.push(o); return m;
+    o.scale.setScalar(k); o.userData.k = k; o.position.set(0.02, -0.03, 0); m.add(o); hulls.push(o); return m;
   };
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.2, depthWrite: false }));
-  shadow.rotation.x = -PI / 2; shadow.position.y = -1.13; scene.add(shadow);
+  shadow.position.set(0, -1.15, -0.4); scene.add(shadow);
 
   const root = new THREE.Group(), bodyG = new THREE.Group();
   bodyG.rotation.order = 'YXZ'; root.add(bodyG); scene.add(root);
@@ -129,12 +128,12 @@ function main() {
 
   /* ---------- Ressorts (rebond, élan, retour) ---------- */
   const sp = (x, k = 140, d = 11) => ({ x, v: 0, t: x, k, d });
-  const SP = { ry: sp(0.15, 90, 10), rx: sp(0, 150, 12), rz: sp(0, 160, 9), aLz: sp(0.9, 150, 9), aRz: sp(0.9, 150, 9),
-    aLx: sp(0, 150, 9), aRx: sp(0, 150, 9), sy: sp(1, 220, 11), w: sp(0, 40, 10), fy: sp(0, 200, 14),
+  const SP = { ry: sp(0.15, 110, 8), rx: sp(0, 150, 12), rz: sp(0, 160, 9), aLz: sp(0.9, 150, 9), aRz: sp(0.9, 150, 9),
+    aLx: sp(0, 150, 9), aRx: sp(0, 150, 9), sy: sp(1, 220, 9), w: sp(0, 40, 10), fy: sp(0, 200, 14),
     grip: sp(0, 120, 13), ex: sp(0, 220, 20), ey: sp(0, 220, 20), mo: sp(0.35, 260, 22) };
   const tg = o => { for (const k in o) SP[k].t = o[k]; };
-  const P = { x: EDGE - 2, jy: 0, jv: 0, ph: 0, spd: 0, tap: 0, wave: 0, flip: 0, talk: 0, face: 'normal' };
-  const neutral = () => { tg({ ry: 0.15, rx: 0, rz: 0, aLz: 0.9, aRz: 0.9, aLx: 0, aRx: 0, sy: 1, fy: 0, grip: 0, ex: 0, ey: 0 }); P.face = 'normal'; P.wave = 0; P.tap = 0; P.talk = 0; };
+  const P = { x: EDGE - 2, jy: 0, jv: 0, ph: 0, spd: 0, tap: 0, wave: 0, flip: 0, talk: 0, dangle: 0, face: 'normal' };
+  const neutral = () => { tg({ ry: 0.15, rx: 0, rz: 0, aLz: 0.9, aRz: 0.9, aLx: 0, aRx: 0, sy: 1, fy: 0, grip: 0, ex: 0, ey: 0 }); P.face = 'normal'; P.wave = 0; P.tap = 0; P.talk = 0; P.dangle = 0; };
 
   /* ---------- Séquences ---------- */
   const tasks = [];
@@ -145,12 +144,12 @@ function main() {
   const HU = new THREE.Vector3(EDGE_Z + 0.12, 0.5, 1.05), HL = new THREE.Vector3(EDGE_Z + 0.12, -0.05, 1.05);
   const GT = { U: HU, L: HL };                                       // cibles des mains (bord de l'écran, ou composant de la page)
   const worldAt = (cx, cy, z) => {                                   // pixel du canvas -> point du monde sur le plan z
-    const d = new THREE.Vector3((cx / CW) * 2 - 1, -(cy / CH) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
-    return cam.position.clone().add(d.multiplyScalar((z - cam.position.z) / d.z));
+    const o = new THREE.Vector3((cx / CW) * 2 - 1, -(cy / CH) * 2 + 1, -1).unproject(cam), d = cam.getWorldDirection(new THREE.Vector3());
+    return o.add(d.multiplyScalar((z - o.z) / d.z));
   };
-  const hp = worldAt(CW / 2, 36, 1.05), HHU = new THREE.Vector3(hp.x - 0.14, hp.y, 1.05), HHL = new THREE.Vector3(hp.x + 0.14, hp.y, 1.05);
-  const HANG_X = hp.x, HANG_JY = worldAt(CW / 2, 36, 0).y - 1.55;     // position suspendu par les mains
-  const DOWN = new THREE.Vector3(0, -1, 0), qa = new THREE.Quaternion();
+  const hp = worldAt(CW / 2, 36, 0.3), HHU = new THREE.Vector3(hp.x - 1.0, hp.y, 0.3), HHL = new THREE.Vector3(hp.x + 1.0, hp.y, 0.3);
+  const HANG_X = hp.x, HANG_JY = hp.y - 1.2;     // position suspendu par les mains
+  const wa = new THREE.Vector3(), wb = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), qa = new THREE.Quaternion();
   let T = 0, last = 0, visible = false, nextBlink = 2, blinkUntil = 0, px = 0, py = 0, boilAt = 0, keyE = '', keyM = '';
   function frame(ts) {
     requestAnimationFrame(frame);
@@ -165,21 +164,28 @@ function main() {
       P.jv -= 20 * dt; P.jy += P.jv * dt;
       if (P.jy <= 0) { P.jy = 0; P.jv = 0; SP.sy.x = 0.74; tg({ sy: 1, fy: 0 }); }
     }
-    const w = SP.w.x, ph = P.ph, bob = Math.abs(Math.sin(ph)) * 0.14 * w;
-    const sy = SP.sy.x * (1 - 0.04 * Math.cos(2 * ph) * w) + Math.sin(T * 2.2) * 0.02, sx = 1 / Math.sqrt(sy);
-    root.position.set(P.x, P.jy + bob - (1 - sy) * 0.95, 0);
+    const w = SP.w.x, ph = P.ph, bob = Math.abs(Math.sin(ph)) * 0.2 * w;
+    const sy = SP.sy.x * (1 - 0.08 * Math.cos(2 * ph) * w) + Math.sin(T * 2.2) * 0.02, sx = 1 / Math.sqrt(sy);
+    root.position.set(P.x, P.jy + bob - (1 - sy) * 0.95 + Math.sin(T * 26) * 0.015 * P.dangle, 0);
     bodyG.scale.set(sx, sy, sx);
-    bodyG.rotation.set(SP.rx.x + (0.1 + 0.025 * P.spd) * w + P.flip, SP.ry.x, SP.rz.x + Math.sin(ph) * 0.07 * w + Math.sin(T * 1.3) * 0.025);
+    bodyG.rotation.set(SP.rx.x + (0.1 + 0.025 * P.spd) * w + P.flip, SP.ry.x, SP.rz.x + Math.sin(ph) * 0.07 * w + Math.sin(T * 1.3) * 0.025 + Math.sin(T * 8) * 0.07 * P.dangle);
     [-1, 1].forEach(s => {
       const o = s > 0 ? 0 : PI;
-      feet[s].position.set(s * 0.52, -0.88 + Math.max(0, Math.cos(ph + o)) * 0.26 * w + Math.max(0, Math.sin(T * 9 + o)) * 0.1 * P.tap + SP.fy.x,
+      feet[s].position.set(s * 0.52 + Math.sin(T * 13 + o) * 0.1 * P.dangle,
+        -0.88 + Math.max(0, Math.cos(ph + o)) * 0.26 * w + Math.max(0, Math.sin(T * 9 + o)) * 0.1 * P.tap + Math.max(0, Math.sin(T * 13 + o)) * 0.4 * P.dangle + SP.fy.x,
         0.12 + Math.sin(ph + o) * 0.42 * w);
     });
     arms[-1].g.rotation.set(SP.aLx.x + Math.sin(ph) * 0.9 * w + Math.sin(T * 1.1) * 0.08, 0, -(SP.aLz.x + Math.sin(T * 1.6) * 0.07));
     arms[1].g.rotation.set(SP.aRx.x - Math.sin(ph) * 0.9 * w + Math.sin(T * 1.1 + 2) * 0.08, 0, SP.aRz.x + Math.sin(T * 1.6 + 1) * 0.07 + Math.sin(T * 14) * 0.35 * P.wave);
     root.updateMatrixWorld(true);
     const gk = SP.grip.x;                                            // les mains vont s'agripper au bord de l'écran
-    [[-1, GT.L], [1, GT.U]].forEach(([s, tw]) => {
+    let pairs = [[-1, GT.L], [1, GT.U]];
+    if (Math.abs(GT.U.x - GT.L.x) > 0.05) {
+      arms[-1].g.getWorldPosition(wa); arms[1].g.getWorldPosition(wb);
+      const lo = GT.U.x < GT.L.x ? GT.U : GT.L, hi = lo === GT.U ? GT.L : GT.U;
+      pairs = wa.x < wb.x ? [[-1, lo], [1, hi]] : [[-1, hi], [1, lo]];
+    }
+    pairs.forEach(([s, tw]) => {
       const A = arms[s]; let L = 0.62;
       if (gk > 0.01) {
         const dir = bodyG.worldToLocal(tw.clone()).sub(A.g.position), len = dir.length();
@@ -187,7 +193,7 @@ function main() {
       }
       armLen(A, L);
     });
-    shadow.visible = !P.hang; shadow.position.x = P.x; shadow.scale.set(1.1 / (1 + P.jy * 0.5), 0.35 / (1 + P.jy * 0.5), 1);
+    shadow.visible = !P.hang; shadow.position.x = P.x; shadow.scale.set(1.1 / (1 + P.jy * 0.5), 0.2 / (1 + P.jy * 0.5), 1);
     if (T > boilAt) { boilAt = T + 0.11; hulls.forEach(o => o.scale.setScalar(o.userData.k * (1 + rand(-0.012, 0.012)))); }   // trait « à la main »
     if (T > nextBlink) { blinkUntil = T + 0.12; nextBlink = T + 2 + Math.random() * 3; }
     const fs = P.face === 'normal' && T < blinkUntil ? 'blink' : P.face;
@@ -207,7 +213,7 @@ function main() {
   /* ---------- Actions ---------- */
   async function walkTo(x, speed = 1.7) {
     const dir = Math.sign(x - P.x) || 1;
-    tg({ ry: dir * 1.1, aLz: 0.5, aRz: 0.5 }); await anim(0.3);
+    tg({ ry: -dir * 0.35, sy: 0.92, aLz: 0.5, aRz: 0.5 }); await anim(0.1); tg({ ry: dir * 1.1, sy: 1 }); await anim(0.28);
     SP.w.t = 1; P.spd = speed;
     await anim(99, (t, dt) => { if ((x - P.x) * dir <= 0) return true; P.x += dir * speed * dt; P.ph += speed * 5.7 * dt; });
     SP.w.t = 0; await anim(0.2);
@@ -271,7 +277,7 @@ function main() {
       P.jv = 4.5; tg({ sy: 1.15, aLz: 2.5, aRz: 2.5, fy: 0.15, ry: 0, rx: -0.1, grip: 0, ex: 0, ey: 0 }); await anim(0.15); await anim(2, grounded);
       tg({ ry: -1.3, rx: 0, aLz: 0.5, aRz: 0.5, fy: 0, sy: 1 }); await anim(0.3);
       SP.w.t = 1; P.spd = 6.5;
-      await anim(99, (t, dt) => { P.x -= 6.5 * dt; P.ph += 6.5 * 5.7 * dt; return P.x < EDGE - 2.8; });
+      await anim(99, (t, dt) => { P.x -= 6.5 * dt; P.ph += 6.5 * 3.4 * dt; return P.x < EDGE - 2.8; });
     } catch (e) { if (e !== 'cancel') console.error(e); return; }
     visible = false; SP.w.t = 0; mode = 'away';
     if (popup) pop.classList.add('show');
@@ -325,7 +331,7 @@ function main() {
     P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.jv = 0; P.hang = true; SP.w.t = 0; P.face = 'scared'; GT.U = HHU; GT.L = HHL;
     const B0 = { x: boxX, y: boxY }, x0 = P.x, y0 = P.jy;
     try {
-      tg({ ry: 0, rx: 0, rz: 0, aLz: 2.6, aRz: 2.6, sy: 0.85, fy: 0.15, ex: 0, ey: 0 }); await anim(0.12);
+      P.dangle = 1; tg({ ry: PI, rx: 0, rz: 0, aLz: 2.6, aRz: 2.6, sy: 0.85, fy: 0.15, ex: 0, ey: 0 }); await anim(0.12);
       tg({ sy: 1.12, grip: 1 });
       await anim(0.45, t => {                                       // il bondit et attrape le composant
         const u = ease(Math.min(t / 0.45, 1)), T1 = hangBox();
@@ -337,11 +343,11 @@ function main() {
       SP.grip.t = 0; SP.w.t = 0; tg({ aLz: 2.5, aRz: 2.5 }); hangEl = null;
       let vy = 0;                                                    // il lâche : chute jusqu'en bas de l'écran
       await anim(5, (t, dt) => { vy += 3000 * dt; setBox(boxX, Math.min(boxY + vy * dt, homeTop())); return boxY >= homeTop(); });
-      P.hang = false; tg({ aLz: 0.5, aRz: 0.5 }); await anim(1, grounded); await anim(0.35);   // atterrit, sonné
+      P.hang = false; P.dangle = 0; tg({ aLz: 0.5, aRz: 0.5 }); await anim(1, grounded); await anim(0.35);   // atterrit, sonné
       if (boxX < 0) { P.x += boxX * UPP; setBox(0, boxY); }
-      tg({ ry: -1.3 }); await anim(0.3); SP.w.t = 1; P.spd = 8;      // puis il court se cacher
+      SP.ry.x -= 2 * PI; tg({ ry: -1.3 }); await anim(0.3); SP.w.t = 1; P.spd = 8;      // puis il court se cacher
       await anim(99, (t, dt) => {
-        P.ph += 8 * 5.7 * dt;
+        P.ph += 8 * 3.4 * dt;
         if (boxX > 0) { setBox(Math.max(0, boxX - 8 / UPP * dt), boxY); return false; }
         P.x -= 8 * dt; return P.x < EDGE - 2.8;
       });
@@ -353,7 +359,7 @@ function main() {
     try {
       tg({ ry: -1.3, rx: 0, aLz: 0.5, aRz: 0.5, grip: 0, ex: 0, ey: 0, sy: 1, fy: 0 }); await anim(0.25);
       SP.w.t = 1; P.spd = 6;
-      await anim(99, (t, dt) => { P.x -= 6 * dt; P.ph += 6 * 5.7 * dt; return P.x < EDGE - 2.8; });
+      await anim(99, (t, dt) => { P.x -= 6 * dt; P.ph += 6 * 3.4 * dt; return P.x < EDGE - 2.8; });
     } catch (e) { if (e !== 'cancel') console.error(e); return; }
     visible = false; SP.w.t = 0; mode = 'away'; tryRestart();
   }
