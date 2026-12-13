@@ -1,4 +1,4 @@
-/* Mascotte 3D v5 (rendu cartoon 2D, réaction au défilement, cascadeur de dos) — à inclure avec :
+/* Mascotte 3D v6 (cartoon 2D, guet naturel, gestes variés, défilement vers le bas/haut) — à inclure avec :
    <script type="module" src="mascotte3d/mascotte3d.js"></script> */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -130,10 +130,10 @@ function main() {
   const sp = (x, k = 140, d = 11) => ({ x, v: 0, t: x, k, d });
   const SP = { ry: sp(0.15, 110, 8), rx: sp(0, 150, 12), rz: sp(0, 160, 9), aLz: sp(0.9, 150, 9), aRz: sp(0.9, 150, 9),
     aLx: sp(0, 150, 9), aRx: sp(0, 150, 9), sy: sp(1, 220, 9), w: sp(0, 40, 10), fy: sp(0, 200, 14),
-    grip: sp(0, 120, 13), ex: sp(0, 220, 20), ey: sp(0, 220, 20), mo: sp(0.35, 260, 22) };
+    grip: sp(0, 120, 13), tuck: sp(0, 120, 12), ex: sp(0, 220, 20), ey: sp(0, 220, 20), mo: sp(0.35, 260, 22) };
   const tg = o => { for (const k in o) SP[k].t = o[k]; };
-  const P = { x: EDGE - 2, jy: 0, jv: 0, ph: 0, spd: 0, tap: 0, wave: 0, flip: 0, talk: 0, dangle: 0, face: 'normal' };
-  const neutral = () => { tg({ ry: 0.15, rx: 0, rz: 0, aLz: 0.9, aRz: 0.9, aLx: 0, aRx: 0, sy: 1, fy: 0, grip: 0, ex: 0, ey: 0 }); P.face = 'normal'; P.wave = 0; P.tap = 0; P.talk = 0; P.dangle = 0; };
+  const P = { x: EDGE - 2, jy: 0, jv: 0, ph: 0, spd: 0, tap: 0, wave: 0, flip: 0, talk: 0, dangle: 0, yawn: 0, face: 'normal' };
+  const neutral = () => { tg({ ry: 0.15, rx: 0, rz: 0, aLz: 0.9, aRz: 0.9, aLx: 0, aRx: 0, sy: 1, fy: 0, grip: 0, tuck: 0, ex: 0, ey: 0 }); P.face = 'normal'; P.wave = 0; P.tap = 0; P.talk = 0; P.dangle = 0; P.yawn = 0; };
 
   /* ---------- Séquences ---------- */
   const tasks = [];
@@ -142,7 +142,7 @@ function main() {
   const tween = (o, key, to, dur) => { const f = o[key]; return anim(dur, t => { o[key] = f + (to - f) * ease(Math.min(t / dur, 1)); }); };
 
   const HU = new THREE.Vector3(EDGE_Z + 0.12, 0.5, 1.05), HL = new THREE.Vector3(EDGE_Z + 0.12, -0.05, 1.05);
-  const GT = { U: HU, L: HL };                                       // cibles des mains (bord de l'écran, ou composant de la page)
+  const GT = { U: HU, L: HL, sort: false };                                       // cibles des mains (bord de l'écran, ou composant de la page)
   const worldAt = (cx, cy, z) => {                                   // pixel du canvas -> point du monde sur le plan z
     const o = new THREE.Vector3((cx / CW) * 2 - 1, -(cy / CH) * 2 + 1, -1).unproject(cam), d = cam.getWorldDirection(new THREE.Vector3());
     return o.add(d.multiplyScalar((z - o.z) / d.z));
@@ -174,20 +174,22 @@ function main() {
       feet[s].position.set(s * 0.52 + Math.sin(T * 13 + o) * 0.1 * P.dangle,
         -0.88 + Math.max(0, Math.cos(ph + o)) * 0.26 * w + Math.max(0, Math.sin(T * 9 + o)) * 0.1 * P.tap + Math.max(0, Math.sin(T * 13 + o)) * 0.4 * P.dangle + SP.fy.x,
         0.12 + Math.sin(ph + o) * 0.42 * w);
+      const fk = SP.tuck.x, fq = feet[s].position; fq.x += (-0.95 - fq.x) * fk; fq.y += (-0.7 - fq.y) * fk; fq.z += (-0.1 - fq.z) * fk;
     });
     arms[-1].g.rotation.set(SP.aLx.x + Math.sin(ph) * 0.9 * w + Math.sin(T * 1.1) * 0.08, 0, -(SP.aLz.x + Math.sin(T * 1.6) * 0.07));
     arms[1].g.rotation.set(SP.aRx.x - Math.sin(ph) * 0.9 * w + Math.sin(T * 1.1 + 2) * 0.08, 0, SP.aRz.x + Math.sin(T * 1.6 + 1) * 0.07 + Math.sin(T * 14) * 0.35 * P.wave);
     root.updateMatrixWorld(true);
     const gk = SP.grip.x;                                            // les mains vont s'agripper au bord de l'écran
-    let pairs = [[-1, GT.L], [1, GT.U]];
-    if (Math.abs(GT.U.x - GT.L.x) > 0.05) {
+    const gu = typeof GT.U === 'function' ? GT.U() : GT.U, gl = typeof GT.L === 'function' ? GT.L() : GT.L;
+    let pairs = [[-1, gl], [1, gu]];
+    if (GT.sort && gu && gl) {                                       // suspendu : chaque main va du côté de son épaule
       arms[-1].g.getWorldPosition(wa); arms[1].g.getWorldPosition(wb);
-      const lo = GT.U.x < GT.L.x ? GT.U : GT.L, hi = lo === GT.U ? GT.L : GT.U;
+      const lo = gu.x < gl.x ? gu : gl, hi = lo === gu ? gl : gu;
       pairs = wa.x < wb.x ? [[-1, lo], [1, hi]] : [[-1, hi], [1, lo]];
     }
     pairs.forEach(([s, tw]) => {
       const A = arms[s]; let L = 0.62;
-      if (gk > 0.01) {
+      if (gk > 0.01 && tw) {
         const dir = bodyG.worldToLocal(tw.clone()).sub(A.g.position), len = dir.length();
         qa.setFromUnitVectors(DOWN, dir.normalize()); A.g.quaternion.slerp(qa, clamp(gk, 0, 1)); L = 0.62 + (len - 0.62) * gk;
       }
@@ -201,7 +203,7 @@ function main() {
     if (eKey !== keyE) { keyE = eKey; drawEyes(fs, SP.ex.x, SP.ey.x); }
     // bouche : toujours vivante (parle, halète en marchant, s'ouvre en grand quand il rit ou a peur)
     let mt = P.face === 'happy' ? 0.7 : 0.38;
-    if (P.face === 'scared') mt = 1;
+    if (P.face === 'scared' || P.yawn) mt = 1;
     else mt += P.talk * 0.3 * Math.abs(Math.sin(T * 11)) + w * (0.15 + 0.25 * Math.abs(Math.sin(ph))) + 0.08 * Math.sin(T * 1.7);
     SP.mo.t = clamp(mt, 0, 1);
     const mKey = (P.face === 'scared' ? 's' : 'n') + Math.round(clamp(SP.mo.x, 0, 1) * 14);
@@ -219,18 +221,25 @@ function main() {
     SP.w.t = 0; await anim(0.2);
   }
   // Il guette comme derrière une porte : d'abord les deux mains sur le bord, puis la tête est poussée dehors
+  const HE1 = new THREE.Vector3(EDGE_Z + 0.12, 0.5, 1.05), HE2 = new THREE.Vector3(EDGE_Z + 0.4, -0.3, 1.05);
+  const loc = (x, y, z) => () => bodyG.localToWorld(new THREE.Vector3(x, y, z));   // point relatif au corps (main sur le front, etc.)
+  const peekStyles = [[null, HE1], [HE2, HE1], [loc(0.45, 0.64, 0.95), HE1]];       // [bras visible, bras côté bord] : jamais la même pose
   async function peek() {
-    neutral(); GT.U = HU; GT.L = HL; P.x = EDGE - 1.7; tg({ ry: 0.6, grip: 1 }); await anim(0.45);
+    neutral(); const ps = peekStyles[Math.floor(Math.random() * peekStyles.length)];
+    GT.sort = false; GT.U = ps[0]; GT.L = ps[1]; P.x = EDGE - 1.7; tg({ ry: 0.6, grip: 1, tuck: 1 }); await anim(0.45);
     tg({ sy: 0.88 }); await anim(0.12); tg({ sy: 1, rz: -0.05 }); await tween(P, 'x', EDGE - 0.3, 0.5);
     for (const [ry, rx, ex, ey, d] of [[0.45, 0, -0.07, 0, 0.8], [0.9, 0, 0.07, 0, 0.8], [0.6, -0.25, 0, 0.05, 0.7], [0.6, 0.25, 0, -0.05, 0.7], [0.6, 0, 0, 0, 0.4]]) {
       tg({ ry, rx, ex, ey }); await anim(d);
     }
     await anim(rand(0.6, 2), () => { tg({ ry: 0.6 + clamp(px / 400, -1, 1) * 0.3, rx: clamp(py / 400, -1, 1) * 0.2, ex: clamp(px / 400, -1, 1) * 0.07, ey: -clamp(py / 400, -1, 1) * 0.05 }); });
-    tg({ grip: 0, ex: 0, ey: 0, rx: 0 }); await anim(0.25);        // plus rien ne bouge : il sort
+    tg({ grip: 0, tuck: 0, ex: 0, ey: 0, rx: 0 }); await anim(0.25);        // plus rien ne bouge : il sort
   }
   async function lookAround() {
-    tg({ ry: -0.8, rx: 0.05, ex: -0.07 }); await anim(0.7); tg({ ry: 0.8, ex: 0.07 }); await anim(0.8);
-    tg({ ry: -0.4, ey: 0.04, rx: -0.15 }); await anim(0.6); tg({ ry: 0.15, rx: 0, ex: 0, ey: 0 }); await anim(0.4);
+    const dirs = [[-0.8, 0.05, -0.07, 0], [0.8, 0.05, 0.07, 0], [-0.4, -0.15, 0, 0.04], [0.5, -0.2, 0.05, 0.04]];   // [ry, rx, ex, ey]
+    for (let i = 2 + Math.floor(Math.random() * 3); i > 0; i--) {
+      const [ry, rx, ex, ey] = dirs[Math.floor(Math.random() * dirs.length)]; tg({ ry, rx, ex, ey }); await anim(rand(0.5, 0.9));
+    }
+    tg({ ry: 0.15, rx: 0, ex: 0, ey: 0 }); await anim(0.4);
   }
   const grounded = () => P.jy === 0 && P.jv === 0;
   const G = {
@@ -247,12 +256,36 @@ function main() {
       await anim(3, t => { P.flip = Math.min(t / 0.65, 1) * PI * 2; return t > 0.15 && grounded(); });
       P.flip = 0; await anim(0.3);
     },
+    async cherche() {                                                // main sur le front : « il est où, le gars ? »
+      GT.sort = false; GT.U = loc(0.45, 0.64, 0.95); tg({ ry: 0.2, grip: 1, rx: -0.05, aLz: 0.4 }); await anim(0.4);
+      for (const [ry, ex] of [[-0.6, -0.07], [0.7, 0.07], [-0.3, -0.05]]) { tg({ ry, ex }); await anim(rand(0.6, 0.9)); }
+      P.face = 'happy'; tg({ ex: 0 }); await anim(0.3);
+    },
+    async gratte() {                                                 // il se gratte la tête, perplexe
+      GT.sort = false; GT.U = () => bodyG.localToWorld(new THREE.Vector3(0.35 + Math.sin(T * 18) * 0.14, 0.95, 0.5));
+      tg({ ry: 0.1, grip: 1, rz: 0.1 }); P.talk = 0.6; await anim(rand(1.4, 2.2));
+    },
+    async etire() {                                                  // grand étirement avec bâillement
+      P.yawn = 1; tg({ sy: 0.82 }); await anim(0.3);
+      tg({ sy: 1.28, aLz: 2.9, aRz: 2.9, ry: 0 }); await anim(0.9); tg({ sy: 0.9, aLz: 0.6, aRz: 0.6 }); await anim(0.35); P.yawn = 0;
+    },
+    async trebuche() {                                               // il trébuche sur rien et se rattrape
+      tg({ ry: 0.7, aLz: 0.6, aRz: 0.6 }); SP.w.t = 1; P.spd = 1.5;
+      await anim(0.45, (t, dt) => { P.x += 1.5 * dt; P.ph += 1.5 * 5.7 * dt; });
+      SP.w.t = 0; tg({ rx: 0.5, aLz: 2.4, aRz: 2.4, sy: 0.9 }); P.face = 'scared'; await anim(0.3);
+      tg({ rx: -0.12, sy: 1.1 }); await anim(0.25); P.face = 'happy'; tg({ rx: 0, sy: 1 }); await anim(0.45);
+    },
     async danse() {
       P.face = 'happy'; P.tap = 1; P.talk = 1;
       for (let i = 0; i < 4; i++) { tg({ rz: 0.14, aLz: 2.2, aRz: 0.4 }); await anim(0.33); tg({ rz: -0.14, aLz: 0.4, aRz: 2.2 }); await anim(0.33); }
     }
   };
 
+  let bag = [], lastG = '';
+  const nextGesture = () => {
+    if (!bag.length) { bag = Object.keys(G).sort(() => Math.random() - 0.5); if (bag[bag.length - 1] === lastG) bag.reverse(); }
+    return lastG = bag.pop();
+  };
   let mode = 'away', lastPop = -99, runId = 0, scrolling = false;
   const alive = id => { if (id !== runId) throw 'cancel'; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -261,11 +294,11 @@ function main() {
     try {
       for (;;) {
         await peek();
-        await walkTo(EDGE + rand(1.8, 2.8), 1.5);                    // il sort : rien ne se passe
-        neutral(); await lookAround();
-        const names = Object.keys(G);
-        for (let i = 0; i < 2; i++) { await G[names[Math.floor(Math.random() * names.length)]](); neutral(); await anim(rand(0.5, 1.2)); }
-        await walkTo(EDGE - 1.8, 1.5);                               // il retourne derrière le bord
+        if (Math.random() < 0.2) { tg({ grip: 0, tuck: 0 }); await tween(P, 'x', EDGE - 1.7, 0.4); await anim(rand(1, 2)); continue; }   // fausse sortie
+        await walkTo(EDGE + rand(1.8, 3.2), rand(1.2, 2));            // il sort : rien ne se passe
+        neutral(); if (Math.random() < 0.75) await lookAround();
+        for (let i = 1 + Math.floor(Math.random() * 3); i > 0; i--) { await G[nextGesture()](); neutral(); await anim(rand(0.4, 1.4)); }
+        await walkTo(EDGE - 1.8, rand(1.2, 2.2));                    // il retourne derrière le bord
         if (Math.random() < 0.4) { visible = false; await sleep(rand(8000, 16000)); alive(id); visible = true; }   // parfois il disparaît un moment
       }
     } catch (e) { if (e !== 'cancel') console.error(e); }
@@ -328,10 +361,10 @@ function main() {
   };
   async function grab(el) {
     runId++; cancel(); mode = 'hang'; hangEl = el; release = false;
-    P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.jv = 0; P.hang = true; SP.w.t = 0; P.face = 'scared'; GT.U = HHU; GT.L = HHL;
+    P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.jv = 0; P.hang = true; SP.w.t = 0; P.face = 'scared'; GT.U = HHU; GT.L = HHL; GT.sort = true;
     const B0 = { x: boxX, y: boxY }, x0 = P.x, y0 = P.jy;
     try {
-      P.dangle = 1; tg({ ry: PI, rx: 0, rz: 0, aLz: 2.6, aRz: 2.6, sy: 0.85, fy: 0.15, ex: 0, ey: 0 }); await anim(0.12);
+      P.dangle = 1; tg({ ry: PI, rx: 0, rz: 0, aLz: 2.6, aRz: 2.6, sy: 0.85, fy: 0.15, tuck: 0, ex: 0, ey: 0 }); await anim(0.12);
       tg({ sy: 1.12, grip: 1 });
       await anim(0.45, t => {                                       // il bondit et attrape le composant
         const u = ease(Math.min(t / 0.45, 1)), T1 = hangBox();
@@ -357,19 +390,27 @@ function main() {
   async function retreat() {                                         // il sent qu'on scrolle : il court se cacher
     runId++; mode = 'retreat'; cancel(); P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.face = 'scared'; SP.w.t = 0;
     try {
-      tg({ ry: -1.3, rx: 0, aLz: 0.5, aRz: 0.5, grip: 0, ex: 0, ey: 0, sy: 1, fy: 0 }); await anim(0.25);
-      SP.w.t = 1; P.spd = 6;
-      await anim(99, (t, dt) => { P.x -= 6 * dt; P.ph += 6 * 3.4 * dt; return P.x < EDGE - 2.8; });
+      const v = ['run', 'hop', 'dash'][Math.floor(Math.random() * 3)];   // il se cache de différentes façons
+      tg({ ry: -1.3, rx: 0, aLz: 0.5, aRz: 0.5, grip: 0, tuck: 0, ex: 0, ey: 0, sy: v === 'dash' ? 0.7 : 1, fy: 0 }); await anim(v === 'dash' ? 0.35 : 0.25);
+      if (v === 'hop') {
+        P.face = 'happy';
+        await anim(99, (t, dt) => { P.x -= 3.4 * dt; if (grounded()) { P.jv = 5.5; SP.sy.x = 0.8; tg({ sy: 1.12, aLz: 2.2, aRz: 2.2 }); } return P.x < EDGE - 2.8; });
+      } else {
+        const sp = v === 'dash' ? 10 : 6; SP.w.t = 1; P.spd = sp; tg({ sy: 1 });
+        await anim(99, (t, dt) => { P.x -= sp * dt; P.ph += sp * 3.4 * dt; return P.x < EDGE - 2.8; });
+      }
     } catch (e) { if (e !== 'cancel') console.error(e); return; }
     visible = false; SP.w.t = 0; mode = 'away'; tryRestart();
   }
-  function onScrollStart() {
+  function onScrollStart(up) {
     if (mode !== 'life' || !visible || pop.classList.contains('show')) return;
-    const el = P.x > EDGE + 1.6 ? pickAnchor() : null;              // loin du bord : il s'accroche ; près du bord : il rentre
+    const el = !up && P.x > EDGE + 1.6 ? pickAnchor() : null;              // loin du bord : il s'accroche ; près du bord : il rentre
     el ? grab(el) : retreat();
   }
+  let lastY = scrollY;
   addEventListener('scroll', () => {
-    if (!scrolling) { scrolling = true; onScrollStart(); }
+    const dy = scrollY - lastY; lastY = scrollY;
+    if (!scrolling) { scrolling = true; onScrollStart(dy < 0); }
     clearTimeout(scrollTimer); scrollTimer = setTimeout(() => { scrolling = false; release = true; }, 450);
   }, { passive: true });
 
@@ -377,3 +418,4 @@ function main() {
 }
 
 try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); }
+
