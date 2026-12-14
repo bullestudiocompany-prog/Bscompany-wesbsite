@@ -1804,8 +1804,7 @@ AUTH
 
 async function showAdmin(user) {
   // Sécurité : un compte « joueur » (inscription publique) ne doit jamais voir l'administration
-  const { data: estAdmin } = await supabase.rpc("est_admin");
-
+    const { data: estAdmin } = await supabase.rpc("is_admin");
   if (estAdmin !== true) {
     await supabase.auth.signOut();
     showLogin();
