@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ma mascotte — BSCompany</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2F6FED">
+<link rel="icon" href="/img/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/main.css?v=3">
+<style>
+  main{max-width:440px;margin:0 auto;padding:18px 16px 60px}
+  .haut{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .carte{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:20px;margin-bottom:14px;text-align:center}
+  #mascotte{width:150px;height:150px;object-fit:contain;margin:0 auto 6px;animation:resp 2.8s ease-in-out infinite;transform-origin:50% 100%}
+  #mascotte.morte{filter:grayscale(1);opacity:.55;animation:none}
+  @keyframes resp{50%{transform:scale(1.03,.97)}}
+  #nom{font-size:21px;font-weight:800}.petit{color:var(--slate-600);font-size:14px;margin-top:4px}
+  .jauge{text-align:left;font-size:13px;font-weight:700;margin:12px 0 0}
+  .jauge div{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:5px}
+  .jauge span{display:block;height:100%;background:var(--blue-600);transition:width .4s}
+  .jauge.bas span{background:#e5645b}
+  .rang{display:flex;gap:8px;margin-top:14px}.rang>*{flex:1}
+  button.second,a.second{background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:999px;padding:12px;font-weight:700;font-size:14px;text-align:center}
+  button.principal{background:var(--blue-600);color:#fff;border-radius:999px;padding:12px;font-weight:700;font-size:14px}
+  button:disabled{opacity:.5}
+  input{width:100%;padding:12px;border:1.5px solid var(--border);background:var(--bg);color:var(--ink);border-radius:10px;font:inherit}
+  #msg{text-align:center;min-height:20px;font-size:14px;font-weight:600;color:#d64545;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+  <div class="haut"><a class="second" style="flex:none;padding:10px 16px" href="/">← Retour au site</a><button id="installer" class="principal" style="flex:none;padding:10px 16px" hidden>Installer l’appli</button></div>
+
+  <div class="carte">
+    <img id="mascotte" src="/img/bullo-poses/idle.webp" alt="Ta mascotte">
+    <div id="nom">…</div><div class="petit" id="age"></div><div class="petit" id="pieces"></div>
+    <div class="jauge" id="j-repas">Faim<div><span></span></div></div>
+    <div class="jauge" id="j-bain">Propreté<div><span></span></div></div>
+    <div class="rang"><button class="principal" id="b-repas">Nourrir (10)</button><button class="principal" id="b-bain">Laver (5)</button></div>
+  </div>
+  <div class="carte">
+    <input id="nouveau-nom" maxlength="20" placeholder="Changer le nom de ta mascotte">
+    <div class="rang"><button class="second" id="b-nom">Renommer</button><button class="second" id="b-test">+ pièces (test)</button></div>
+  </div>
+  <div id="msg"></div>
+</main>
+
+<script src="/js/theme.js"></script>
+<script src="/js/pwa.js"></script>
+<script>window.BSA_OBLIGATOIRE = true;</script>
+<script type="module" src="/js/auth/auth-form.js"></script>
+<script type="module">
+  import { supabase } from '/js/config/supabase.js';
+  const $ = id => document.getElementById(id);
+  const msg = t => { $('msg').textContent = t || ''; };
+  const jauge = (id, h) => { const p = Math.max(0, Math.round(100 - h / 72 * 100)); $(id).classList.toggle('bas', p < 35); $(id).querySelector('span').style.width = p + '%'; };
+
+  async function charger() {
+    const { data: e, error } = await supabase.rpc('mon_etat');
+    if (error) return msg(error.message);
+    $('nom').textContent = e.nom;
+    $('age').textContent = Math.floor(e.age_jours / 30) + ' mois (' + e.age_jours + ' jours)';
+    $('pieces').textContent = e.pieces + ' pièces';
+    jauge('j-repas', e.heures_repas); jauge('j-bain', e.heures_bain);
+    $('mascotte').classList.toggle('morte', !e.vivante);
+    ['b-repas', 'b-bain', 'b-nom'].forEach(id => { $(id).disabled = !e.vivante; });
+    if (!e.vivante) msg('Ta mascotte est partie… (une nouvelle mascotte sera bientôt disponible)');
+  }
+  async function agir(p, ok) { msg(''); const { error } = await p; msg(error ? error.message : ok || ''); charger(); }
+  $('b-repas').onclick = () => agir(supabase.rpc('soigner', { p_action: 'repas' }));
+  $('b-bain').onclick = () => agir(supabase.rpc('soigner', { p_action: 'bain' }));
+  $('b-nom').onclick = () => agir(supabase.rpc('renommer', { p_nom: $('nouveau-nom').value }));
+  $('b-test').onclick = () => agir(supabase.rpc('gagner', { p_source: 'test', p_ref: String(Date.now()) }), '+5 pièces');
+
+  // installation de l'appli
+  const bi = $('installer');
+  const majInstall = () => { if (BSInstall.dejaInstallee()) return; if (BSInstall.possible() || BSInstall.ios()) bi.hidden = false; };
+  addEventListener('bsc-installable', majInstall); majInstall();
+  bi.onclick = async () => { if (BSInstall.possible()) { if (await BSInstall.installer()) bi.hidden = true; } else msg('Sur iPhone : appuie sur Partager, puis « Sur l’écran d’accueil ».'); };
+
+  const { data } = await supabase.auth.getSession();
+  if (data.session) charger();
+</script>
+</body>
+</html>
