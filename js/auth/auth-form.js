@@ -3,7 +3,7 @@
    <script type="module" src="js/auth/auth-form.js"></script>                                   */
 import { supabase } from '../config/supabase.js';
 
-const LOGO = '/img/logo-bscompany.png', JEU = '/jeu/';
+const LOGO = '../../img/logo-icon.png', JEU = '/jeu/';
 const OBLIGATOIRE = window.BSA_OBLIGATOIRE === true;   // true = fenêtre bloquante dès l’arrivée (utilisé par la page du jeu)
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -146,7 +146,7 @@ function ouvrir(opts = {}) {
   el.className = 'bsa';
   el.innerHTML = `<div class="bsa-wrap">
   <form class="bsa-card" novalidate>${fermable ? '<button type="button" class="bsa-x" aria-label="Fermer">×</button>' : ''}
-    <img class="bsa-logo" src="${../../img/logo-icon.png}" alt="BSCompany"><h2>Rejoins la bulle</h2>
+    <img class="bsa-logo" src="${LOGO}" alt="BSCompany"><h2>Rejoins la bulle</h2>
     <p class="bsa-sub">Ton compte garde ta mascotte, tes pièces et tout ce que tu as lu.</p>
     <div class="bsa-main"><div class="bsa-tabs"><button type="button" data-t="in">Inscription</button><button type="button" data-t="co">Connexion</button></div>
     <label class="f-ins">Ton nom<input name="nom" maxlength="30" autocomplete="name" placeholder="Comment on t’appelle ?"></label>
