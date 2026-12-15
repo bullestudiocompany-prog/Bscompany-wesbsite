@@ -13,9 +13,7 @@
   main{max-width:440px;margin:0 auto;padding:18px 16px 60px}
   .haut{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
   .carte{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:20px;margin-bottom:14px;text-align:center}
-  #mascotte{width:150px;height:150px;object-fit:contain;margin:0 auto 6px;animation:resp 2.8s ease-in-out infinite;transform-origin:50% 100%}
-  #mascotte.morte{filter:grayscale(1);opacity:.55;animation:none}
-  @keyframes resp{50%{transform:scale(1.03,.97)}}
+  #scene{height:130px}
   #nom{font-size:21px;font-weight:800}.petit{color:var(--slate-600);font-size:14px;margin-top:4px}
   .jauge{text-align:left;font-size:13px;font-weight:700;margin:12px 0 0}
   .jauge div{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:5px}
@@ -34,7 +32,7 @@
   <div class="haut"><a class="second" style="flex:none;padding:10px 16px" href="/">← Retour au site</a><button id="installer" class="principal" style="flex:none;padding:10px 16px" hidden>Installer l’appli</button></div>
 
   <div class="carte">
-    <img id="mascotte" src="/img/bullo-poses/idle.webp" alt="Ta mascotte">
+    <div id="scene" aria-label="Ta mascotte"></div>
     <div id="nom">…</div><div class="petit" id="age"></div><div class="petit" id="pieces"></div>
     <div class="jauge" id="j-repas">Faim<div><span></span></div></div>
     <div class="jauge" id="j-bain">Propreté<div><span></span></div></div>
@@ -49,7 +47,8 @@
 
 <script src="/js/theme.js"></script>
 <script src="/js/pwa.js"></script>
-<script>window.BSA_OBLIGATOIRE = true;</script>
+<script>window.BSA_OBLIGATOIRE = true; window.BULLO_SEUL_FORMULAIRE = true;</script>
+<script type="module" src="/mascotte3d/mascotte3d.js"></script>
 <script type="module" src="/js/auth/auth-form.js"></script>
 <script type="module">
   import { supabase } from '/js/config/supabase.js';
@@ -64,13 +63,13 @@
     $('age').textContent = Math.floor(e.age_jours / 30) + ' mois (' + e.age_jours + ' jours)';
     $('pieces').textContent = e.pieces + ' pièces';
     jauge('j-repas', e.heures_repas); jauge('j-bain', e.heures_bain);
-    $('mascotte').classList.toggle('morte', !e.vivante);
+    if (window.BulloForm) BulloForm.mort(!e.vivante);
     ['b-repas', 'b-bain', 'b-nom'].forEach(id => { $(id).disabled = !e.vivante; });
     if (!e.vivante) msg('Ta mascotte est partie… (une nouvelle mascotte sera bientôt disponible)');
   }
-  async function agir(p, ok) { msg(''); const { error } = await p; msg(error ? error.message : ok || ''); charger(); }
-  $('b-repas').onclick = () => agir(supabase.rpc('soigner', { p_action: 'repas' }));
-  $('b-bain').onclick = () => agir(supabase.rpc('soigner', { p_action: 'bain' }));
+  async function agir(p, ok, fete) { msg(''); const { error } = await p; msg(error ? error.message : ok || ''); if (!error && fete && window.BulloForm) BulloForm.content(); charger(); }
+  $('b-repas').onclick = () => agir(supabase.rpc('soigner', { p_action: 'repas' }), '', true);
+  $('b-bain').onclick = () => agir(supabase.rpc('soigner', { p_action: 'bain' }), '', true);
   $('b-nom').onclick = () => agir(supabase.rpc('renommer', { p_nom: $('nouveau-nom').value }));
   $('b-test').onclick = () => agir(supabase.rpc('gagner', { p_source: 'test', p_ref: String(Date.now()) }), '+5 pièces');
 
@@ -81,7 +80,7 @@
   bi.onclick = async () => { if (BSInstall.possible()) { if (await BSInstall.installer()) bi.hidden = true; } else msg('Sur iPhone : appuie sur Partager, puis « Sur l’écran d’accueil ».'); };
 
   const { data } = await supabase.auth.getSession();
-  if (data.session) charger();
+  if (data.session) { if (window.BulloForm) BulloForm.epingler($('scene')); charger(); }
 </script>
 </body>
 </html>
