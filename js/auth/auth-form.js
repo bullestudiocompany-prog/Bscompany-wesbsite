@@ -3,14 +3,12 @@
    <script type="module" src="js/auth/auth-form.js"></script>                                   */
 import { supabase } from '../config/supabase.js';
 
-const DOMAINE = 'bscompany.vercel.app';       // sert à fabriquer l’identifiant interne à partir du nom d’utilisateur
-const POSES = '/img/bullo-poses/', LOGO = '/img/logo-bscompany.png', JEU = '/jeu/';
+const LOGO = '/img/logo-bscompany.png', JEU = '/jeu/';
 const OBLIGATOIRE = window.BSA_OBLIGATOIRE === true;   // true = fenêtre bloquante dès l’arrivée (utilisé par la page du jeu)
 
 const $ = (s, r = document) => r.querySelector(s);
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-['idle', 'dort', 'content', 'peur', 'pointe', 'saut'].forEach(n => { new Image().src = POSES + n + '.webp'; });
 
 const st = document.createElement('style');
 st.textContent = `
@@ -49,15 +47,24 @@ st.textContent = `
 document.head.appendChild(st);
 
 const G_SVG = '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
-const traduire = m => /invalid login/i.test(m) ? 'Nom d’utilisateur ou mot de passe incorrect.'
-  : /already registered/i.test(m) ? 'Ce nom d’utilisateur est déjà pris.'
+const traduire = m => /invalid login/i.test(m) ? 'E-mail ou mot de passe incorrect.'
+  : /not confirmed/i.test(m) ? 'Adresse e-mail non confirmée (réglage Supabase : désactive « Confirm email »).'
+  : /already registered|already been registered/i.test(m) ? 'Cette adresse e-mail a déjà un compte : connecte-toi.'
   : /password should/i.test(m) ? 'Mot de passe trop court (6 caractères minimum).'
   : /rate limit/i.test(m) ? 'Trop d’essais. Réessaie dans quelques minutes.'
-  : /invalid/i.test(m) ? 'Création refusée. Préviens le support.' : 'Un problème est survenu. Réessaie.';
+  : /invalid/i.test(m) ? 'Cette adresse e-mail est refusée.' : 'Un problème est survenu (' + m + ').';
 
 let ouverte = null, versJeu = false;
 
 /* ================= Formulaire inscription / connexion ================= */
+const GOOGLE_ACTIF = false;      // passe à true quand Google est activé dans Supabase (Authentication > Providers)
+
+// La mascotte 3D du site vit aussi dans le formulaire : on charge son code si la page ne l’a pas déjà
+async function mascotte3D() {
+  if (!window.BulloForm) { window.BULLO_SEUL_FORMULAIRE = true; try { await import('/mascotte3d/mascotte3d.js'); } catch (_) {} }
+  return window.BulloForm || null;
+}
+
 function ouvrir(opts = {}) {
   if (ouverte) return;
   versJeu = !!opts.versJeu;
@@ -65,101 +72,103 @@ function ouvrir(opts = {}) {
   let onglet = localStorage.getItem('bsa-onglet') || 'in';
   const el = document.createElement('div');
   el.className = 'bsa';
-  el.innerHTML = `<div class="bsa-wrap"><div class="bsa-b"><img src="${POSES}idle.webp" alt=""></div>
+  el.innerHTML = `<div class="bsa-wrap">
   <form class="bsa-card" novalidate>${fermable ? '<button type="button" class="bsa-x" aria-label="Fermer">×</button>' : ''}
     <img class="bsa-logo" src="${LOGO}" alt="BSCompany"><h2>Rejoins la bulle</h2>
     <p class="bsa-sub">Ton compte garde ta mascotte, tes pièces et tout ce que tu as lu.</p>
     <div class="bsa-tabs"><button type="button" data-t="in">Inscription</button><button type="button" data-t="co">Connexion</button></div>
-    <label class="f-nom">Ton nom<input name="nom" maxlength="30" autocomplete="name" placeholder="Comment on t’appelle ?"></label>
-    <label>Nom d’utilisateur<input name="pseudo" maxlength="20" autocomplete="username" autocapitalize="none" placeholder="ex. bulle_fan"></label>
-    <label>Mot de passe<input name="mdp" type="password" autocomplete="new-password" placeholder="6 caractères minimum"></label>
+    <label class="f-ins">Ton nom<input name="nom" maxlength="30" autocomplete="name" placeholder="Comment on t’appelle ?"></label>
+    <label class="f-ins">Nom d’utilisateur<input name="pseudo" maxlength="20" autocomplete="username" autocapitalize="none" placeholder="ex. bulle_fan"></label>
+    <label>Adresse e-mail<input name="email" type="email" autocomplete="email" autocapitalize="none" placeholder="toi@exemple.com"></label>
+    <label>Mot de passe<input name="mdp" type="password" placeholder="6 caractères minimum"></label>
     <button class="bsa-go" type="submit"></button>
     <div class="bsa-or">ou</div>
     <button class="bsa-g" type="button">${G_SVG}<span></span></button>
     <div class="bsa-msg" role="alert"></div></form></div>`;
   document.body.appendChild(el);
   ouverte = el;
-  const wrap = $('.bsa-wrap', el), card = $('.bsa-card', el), bw = $('.bsa-b', el), img = $('img', bw), msg = $('.bsa-msg', el);
-  const f = card.elements;
-  const pose = n => { img.src = POSES + n + '.webp'; };
+  const card = $('.bsa-card', el), msg = $('.bsa-msg', el), f = card.elements;
   const dire = (t, info) => { msg.textContent = t || ''; msg.classList.toggle('info', !!info); };
-  const anims = [];
-  const reset = () => { anims.splice(0).forEach(a => a.cancel()); bw.classList.remove('run'); img.style.scale = ''; pose('idle'); };
   const secouer = () => card.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' }, { transform: 'translateX(10px)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(0)' }], { duration: 380 });
-  const sauter = () => bw.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-22px)' }, { transform: 'translateY(0)' }], { duration: 420, easing: 'ease-out' });
+
+  // la mascotte 3D : toutes ses réactions passent par m(...)
+  const mp = mascotte3D();
+  const m = fn => mp.then(M => { if (M && ouverte === el) return fn(M); });
+  const centre = i => { const r = i.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  m(M => M.entrer(card.getBoundingClientRect()));
 
   function regler() {
     const ins = onglet === 'in';
     el.querySelectorAll('.bsa-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === onglet));
-    $('.f-nom', el).style.display = ins ? '' : 'none';
+    el.querySelectorAll('.f-ins').forEach(l => { l.style.display = ins ? '' : 'none'; });
     $('.bsa-go', el).textContent = ins ? 'Créer mon compte' : 'Me connecter';
     $('.bsa-g span', el).textContent = ins ? 'S’inscrire avec Google' : 'Continuer avec Google';
     f.mdp.autocomplete = ins ? 'new-password' : 'current-password';
-    f.pseudo.placeholder = ins ? 'ex. bulle_fan' : 'Nom d’utilisateur ou e-mail';
     dire('');
   }
   regler();
-  el.querySelectorAll('.bsa-tabs button').forEach(b => b.onclick = () => { onglet = b.dataset.t; localStorage.setItem('bsa-onglet', onglet); regler(); sauter(); pose('content'); setTimeout(() => pose('idle'), 700); });
-  f.mdp.addEventListener('focus', () => pose('dort'));            // il ferme les yeux pendant qu’on tape le mot de passe
-  f.mdp.addEventListener('blur', () => pose('idle'));
-  [f.nom, f.pseudo].forEach(i => i.addEventListener('input', () => { pose('content'); clearTimeout(i._t); i._t = setTimeout(() => pose('idle'), 800); }));
+  el.querySelectorAll('.bsa-tabs button').forEach(b => b.onclick = () => { onglet = b.dataset.t; localStorage.setItem('bsa-onglet', onglet); regler(); m(M => M.saut()); });
+  [f.nom, f.pseudo, f.email].forEach(i => i.addEventListener('focus', () => m(M => { M.yeux(false); M.regarder(...centre(i)); })));
+  f.mdp.addEventListener('focus', () => m(M => { M.regarder(...centre(f.mdp)); M.yeux(true); }));     // il ferme les yeux pour le mot de passe
+  f.mdp.addEventListener('blur', () => m(M => M.yeux(false)));
 
-  const fermer = () => { el.remove(); ouverte = null; window.dispatchEvent(new Event('bsa-ferme')); };
+  const fermer = () => { mp.then(M => M && M.sortir()); el.remove(); ouverte = null; window.dispatchEvent(new Event('bsa-ferme')); };
   if (fermable) { $('.bsa-x', el).onclick = fermer; el.addEventListener('click', e => { if (e.target === el) fermer(); }); }
 
-  // la mascotte pousse le formulaire hors de l’écran pendant que le compte se crée
-  async function pousse() {
-    if (calme) return;
-    const w = wrap.getBoundingClientRect().width, h = card.offsetHeight, d = innerWidth + w, bx = -w / 2 - 34, by = h * 0.5;
-    pose('pointe'); bw.classList.add('run');
-    anims.push(bw.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${bx}px,${by}px)` }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'forwards' }));
-    await attendre(260);
-    anims.push(card.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${d}px)` }], { duration: 650, easing: 'ease-in', fill: 'forwards' }));
-    const a = bw.animate([{ transform: `translate(${bx}px,${by}px)` }, { transform: `translate(${bx + d}px,${by}px)` }], { duration: 650, easing: 'ease-in', fill: 'forwards' });
-    anims.push(a); await a.finished;
+  // la mascotte saute à côté du formulaire, puis court en le poussant hors de l’écran
+  async function pousse(g) {
+    const M = await mp;
+    if (!M || calme) { card.style.transform = `translateX(${g.W}px)`; return; }
+    const y = g.r.bottom - 8, x0 = g.r.left - 46;
+    await M.sauterVers(x0, y, 280);
+    await M.deplacer(x0, y, x0 + g.W, y, 650, { vitesse: 9, facil: u => u * u, onFrame: p => { card.style.transform = `translateX(${p * g.W}px)`; } });
   }
-  async function revient() {
-    if (calme) return;
-    const w = wrap.getBoundingClientRect().width, d = innerWidth + w, bx = -w / 2 - 34, by = card.offsetHeight * 0.5;
-    pose('peur'); img.style.scale = '-1 1';
-    anims.splice(0).forEach(a => a.cancel());
-    const c = card.animate([{ transform: `translateX(${d}px)` }, { transform: 'translateX(0)' }], { duration: 520, easing: 'cubic-bezier(.2,1.2,.4,1)' });
-    bw.animate([{ transform: `translate(${bx + d}px,${by}px)` }, { transform: `translate(${bx}px,${by}px)` }, { transform: 'translate(0,0)' }], { duration: 700, easing: 'ease-out' });
-    await c.finished; reset(); pose('peur'); secouer(); await attendre(900); pose('idle');
+  async function revient(g) {
+    const M = await mp;
+    if (M && !calme) {
+      const y = g.r.bottom - 8, xr = g.r.right + 46;
+      await M.deplacer(xr + g.W, y, xr, y, 600, { vitesse: 9, ry: -1.1, facil: u => 1 - (1 - u) * (1 - u), onFrame: p => { card.style.transform = `translateX(${(1 - p) * g.W}px)`; } });
+      M.peur(); await M.sauterVers(g.r.left + g.r.width / 2, g.r.top, 320);
+    }
+    card.style.transform = ''; secouer();
   }
 
-  async function inscrire(nom, pseudo, mdp) {
+  async function inscrire(nom, pseudo, email, mdp) {
     const { data: libre, error: e0 } = await supabase.rpc('pseudo_disponible', { p_pseudo: pseudo });
-    if (e0) return { erreur: 'Service indisponible. Réessaie dans un instant.' };
+    if (e0) return { erreur: 'Service indisponible (' + e0.message + ').' };
     if (libre === false) return { erreur: 'Ce nom d’utilisateur est déjà pris.' };
-    const { data, error } = await supabase.auth.signUp({ email: pseudo + '@' + DOMAINE, password: mdp, options: { data: { display_name: nom, username: pseudo } } });
+    const { data, error } = await supabase.auth.signUp({ email, password: mdp, options: { data: { display_name: nom, username: pseudo } } });
     if (error) return { erreur: traduire(error.message) };
-    return data.session ? { ok: true } : { info: 'Compte créé ! Connecte-toi maintenant.' };
+    if (data.session) return { ok: true };
+    const r = await supabase.auth.signInWithPassword({ email, password: mdp });   // pas de session : on connecte tout de suite
+    return r.error ? { erreur: traduire(r.error.message) } : { ok: true };
   }
-  async function connecter(id, mdp) {
-    const email = id.includes('@') ? id : id + '@' + DOMAINE;
+  async function connecter(email, mdp) {
     const { error } = await supabase.auth.signInWithPassword({ email, password: mdp });
     return error ? { erreur: traduire(error.message) } : { ok: true };
   }
   card.addEventListener('submit', async e => {
     e.preventDefault(); dire('');
-    const ins = onglet === 'in', nom = f.nom.value.trim(), id = f.pseudo.value.trim().toLowerCase(), mdp = f.mdp.value;
+    const ins = onglet === 'in', nom = f.nom.value.trim(), pseudo = f.pseudo.value.trim().toLowerCase(), email = f.email.value.trim().toLowerCase(), mdp = f.mdp.value;
     const bad = ins && !nom ? 'Dis-nous comment t’appeler.'
-      : ins && !/^[a-z0-9_]{3,20}$/.test(id) ? 'Nom d’utilisateur : 3 à 20 lettres minuscules, chiffres ou _.'
-      : !id ? 'Entre ton nom d’utilisateur.' : mdp.length < 6 ? 'Mot de passe : 6 caractères minimum.' : '';
-    if (bad) { dire(bad); secouer(); pose('peur'); setTimeout(() => pose('idle'), 1000); return; }
+      : ins && !/^[a-z0-9_]{3,20}$/.test(pseudo) ? 'Nom d’utilisateur : 3 à 20 lettres minuscules, chiffres ou _.'
+      : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? 'Entre une adresse e-mail valide.'
+      : mdp.length < 6 ? 'Mot de passe : 6 caractères minimum.' : '';
+    if (bad) { dire(bad); secouer(); m(M => M.peur()); return; }
     $('.bsa-go', el).disabled = true;
-    const course = pousse();
-    let res; try { res = ins ? await inscrire(nom, id, mdp) : await connecter(id, mdp); } catch (_) { res = { erreur: 'Connexion impossible. Vérifie ton internet.' }; }
+    const r = card.getBoundingClientRect(), g = { r, W: innerWidth + r.width };
+    const course = pousse(g);
+    let res; try { res = ins ? await inscrire(nom, pseudo, email, mdp) : await connecter(email, mdp); } catch (_) { res = { erreur: 'Connexion impossible. Vérifie ton internet.' }; }
     await course;
     if (res.ok) { await attendre(150); if (versJeu || ins) location.href = JEU; else location.reload(); return; }
-    await revient(); $('.bsa-go', el).disabled = false;
+    await revient(g); $('.bsa-go', el).disabled = false;
     dire(res.erreur || res.info, !res.erreur);
   });
   $('.bsa-g', el).onclick = async () => {
-    sauter(); pose('saut');
+    m(M => M.saut());
+    if (!GOOGLE_ACTIF) { dire('La connexion avec Google arrive bientôt. Utilise ton e-mail pour l’instant.', true); return; }
     const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + (versJeu ? JEU : location.pathname) } });
-    if (error) { dire('La connexion Google n’est pas encore activée.'); pose('peur'); }
+    if (error) dire('Connexion Google impossible : ' + error.message);
   };
 }
 
