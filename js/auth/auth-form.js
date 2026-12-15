@@ -37,9 +37,6 @@ function appliquerLangue(code) {
   document.querySelectorAll(`[data-i18n-${cible}]`).forEach(el => {
     el.textContent = el.getAttribute(`data-i18n-${cible}`);
   });
-  document.querySelectorAll('[data-story-lang]').forEach(el => {
-    el.hidden = el.getAttribute('data-story-lang') !== cible;
-  });
   window.dispatchEvent(new CustomEvent('bsa-langue', { detail: { langue: cible } }));
 }
 appliquerLangue('fr');
@@ -64,9 +61,8 @@ st.textContent = `
 .bsa-tabs button{flex:1;border:0;background:none;border-radius:999px;padding:9px;font:inherit;font-weight:700;font-size:14px;color:var(--slate-600,#4B5567);cursor:pointer}
 .bsa-tabs button.on{background:var(--blue-600,#2F6FED);color:#fff}
 .bsa label{display:block;text-align:left;font-size:12px;font-weight:700;color:var(--slate-600,#4B5567);margin:0 0 10px}
-.bsa input,.bsa select{display:block;width:100%;margin-top:5px;padding:12px 14px;border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);border-radius:var(--radius-sm,10px);font:inherit;font-size:15px;outline:none}
-.bsa input:focus,.bsa select:focus{border-color:var(--blue-600,#2F6FED)}
-.bsa-file{display:none!important}
+.bsa input{display:block;width:100%;margin-top:5px;padding:12px 14px;border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);border-radius:var(--radius-sm,10px);font:inherit;font-size:15px;outline:none}
+.bsa input:focus{border-color:var(--blue-600,#2F6FED)}
 .bsa-lang-box{text-align:left;margin:0 0 12px}
 .bsa-lang-lbl{display:block;font-size:12px;font-weight:700;color:var(--slate-600,#4B5567);margin-bottom:6px}
 .bsa-lang-current{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border-radius:var(--radius-sm,10px);border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease}
@@ -85,7 +81,7 @@ st.textContent = `
 .bsa-danger:hover{background:#ffe5e5}
 .bsa-danger-solid{background:#d64545;color:#fff;border:0}
 .bsa-danger-solid:hover{background:#b93535}
-.bsa-go:disabled,.bsa-danger:disabled{opacity:.6;cursor:default}
+.bsa-go:disabled,.bsa-danger:disabled{opacity:.6}
 .bsa-code-in{text-align:center!important;letter-spacing:8px;font-size:24px!important;font-weight:800}
 .bsa-link{background:none;border:0;color:var(--blue-600,#2F6FED);font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:8px 4px}
 .bsa-link:disabled{color:var(--slate-400,#8A93A8);cursor:default}
@@ -96,8 +92,7 @@ st.textContent = `
 .bsa-av{width:38px;height:38px;border-radius:50%;background:var(--blue-600,#2F6FED);color:#fff;font-weight:800;font-size:15px;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;border:2px solid var(--border,#E4E9F5);cursor:pointer;padding:0}
 .bsa-av img{width:100%;height:100%;object-fit:cover}
 .bsa-pill{background:var(--blue-600,#2F6FED);color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
-.bsa-big{position:relative;width:84px;height:84px;font-size:30px;margin:0 auto 10px;display:flex}
-.bsa-big::after{content:"✎";position:absolute;right:0;bottom:0;width:24px;height:24px;border-radius:50%;background:var(--blue-600,#2F6FED);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.bsa-big{width:84px;height:84px;font-size:30px;margin:0 auto 10px;display:flex}
 .bsa-uname{color:var(--slate-400,#8A93A8);font-size:13px;margin-bottom:14px}
 .bsa-pop{position:fixed;inset:0;z-index:100000;background:rgba(10,27,74,.78);display:flex;align-items:center;justify-content:center;padding:16px}
 .bsa-pop-card{background:var(--surface,#fff);border-radius:18px;padding:24px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.4)}
@@ -114,7 +109,7 @@ st.textContent = `
  .bsa-tabs{margin:10px 0}
  .bsa-tabs button{padding:8px;font-size:13px}
  .bsa label{margin-bottom:8px;font-size:11px}
- .bsa input,.bsa select{padding:10px 12px;font-size:16px;margin-top:3px}
+ .bsa input{padding:10px 12px;font-size:16px;margin-top:3px}
  .bsa-go,.bsa-g,.bsa-sec,.bsa-danger{padding:11px;font-size:14px}
  .bsa-or{margin:8px 0}
  .bsa-av:not(.bsa-big){width:32px;height:32px;font-size:13px}
@@ -142,6 +137,7 @@ let ouverte = null, versJeu = false;
 /* ================= Formulaire inscription / connexion ================= */
 const GOOGLE_ACTIF = false;      // passe à true quand Google est activé dans Supabase (Authentication > Providers)
 
+// La mascotte 3D du site vit aussi dans le formulaire : on charge son code si la page ne l’a pas déjà
 async function mascotte3D() {
   if (!window.BulloForm) { window.BULLO_SEUL_FORMULAIRE = true; try { await import('/mascotte3d/mascotte3d.js'); } catch (_) {} }
   return window.BulloForm || null;
@@ -183,11 +179,12 @@ function ouvrir(opts = {}) {
   const dire = (t, info) => { msg.textContent = t || ''; msg.classList.toggle('info', !!info); };
   const secouer = () => card.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' }, { transform: 'translateX(10px)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(0)' }], { duration: 380 });
 
+  // la mascotte 3D : toutes ses réactions passent par m(...)
   const mp = mascotte3D();
   const m = fn => mp.then(M => { if (M && ouverte === el) return fn(M); });
   const centre = i => { const r = i.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   let etape = 'saisie', emailCode = '', tRenvoi = 0;
-  let occupe = true;
+  let occupe = true;                                              // true pendant les animations de la mascotte
   const reposer = () => { if (!occupe) m(M => { const r = card.getBoundingClientRect(); M.poser(r.left + r.width / 2, r.top); }); };
   m(M => M.entrer(card.getBoundingClientRect()).then(() => { occupe = false; reposer(); }));
   el.addEventListener('scroll', reposer); addEventListener('resize', reposer);
@@ -205,7 +202,7 @@ function ouvrir(opts = {}) {
   regler();
   el.querySelectorAll('.bsa-tabs button').forEach(b => b.onclick = () => { onglet = b.dataset.t; localStorage.setItem('bsa-onglet', onglet); regler(); m(M => M.saut()); });
   [f.nom, f.pseudo, f.email].forEach(i => i.addEventListener('focus', () => m(M => { M.yeux(false); M.regarder(...centre(i)); })));
-  f.mdp.addEventListener('focus', () => m(M => { M.regarder(...centre(f.mdp)); M.yeux(true); }));
+  f.mdp.addEventListener('focus', () => m(M => { M.regarder(...centre(f.mdp)); M.yeux(true); }));     // il ferme les yeux pour le mot de passe
   f.mdp.addEventListener('blur', () => m(M => M.yeux(false)));
 
   const fermer = () => { removeEventListener('resize', reposer); mp.then(M => M && M.sortir()); el.remove(); ouverte = null; window.dispatchEvent(new Event('bsa-ferme')); };
@@ -225,6 +222,7 @@ function ouvrir(opts = {}) {
     else dire('Un lien de réinitialisation a été envoyé à ' + email + '. Vérifie aussi tes courriers indésirables.', true);
   };
 
+  // la mascotte saute à côté du formulaire, puis court en le poussant hors de l’écran
   async function pousse(g) {
     const M = await mp;
     if (!M || calme) { card.style.transform = `translateX(${g.W}px)`; return; }
@@ -248,11 +246,11 @@ function ouvrir(opts = {}) {
     if (libre === false) return { erreur: 'Ce nom d’utilisateur est déjà pris.' };
     const { data, error } = await supabase.auth.signUp({ email, password: mdp, options: { data: { display_name: nom, username: pseudo } } });
     if (error) return { erreur: traduire(error) };
-    return data.session ? { ok: true } : { code: email };
+    return data.session ? { ok: true } : { code: email };            // pas de session : un code vient d’être envoyé par e-mail
   }
   async function connecter(email, mdp) {
     const { error } = await supabase.auth.signInWithPassword({ email, password: mdp });
-    if (error && (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message))) {
+    if (error && (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message))) {   // compte jamais confirmé : on renvoie un code
       const r = await supabase.auth.resend({ type: 'signup', email });
       return r.error ? { erreur: traduire(r.error) } : { code: email };
     }
@@ -340,14 +338,14 @@ async function chargerProfil() {
 function monterNavbar(connecte) {
   const zone = $('.nav-actions'); if (!zone) return;
   $('#bsa-nav', zone)?.remove();
-  if (!connecte) return;
+  if (!connecte) return;                                          // déconnecté : rien dans la barre, on passe par la mascotte
   const b = document.createElement('button');
   b.id = 'bsa-nav'; b.type = 'button'; b.className = 'bsa-av'; b.innerHTML = avatarHTML(profil);
   b.setAttribute('aria-label', 'Mon profil'); b.onclick = ouvrirProfil;
   zone.append(b);
 }
 function ouvrirProfil() {
-  if (ouverte || !estConnecte || !profil) return;
+  if (ouverte) return;
   let langueChoisie = langueActuelle;
   const courante = getLangueObj(langueChoisie);
   const itemsLangues = LANGUES.map(l =>
@@ -356,8 +354,8 @@ function ouvrirProfil() {
 
   const el = document.createElement('div'); el.className = 'bsa'; el.style.paddingTop = '24px';
   el.innerHTML = `<div class="bsa-wrap"><div class="bsa-card"><button type="button" class="bsa-x" aria-label="Fermer">×</button>
-    <button type="button" class="bsa-av bsa-big" title="Cliquer pour changer la photo" aria-label="Changer la photo">${avatarHTML(profil)}</button>
-    <input class="bsa-file" type="file" accept="image/*" hidden><h2>Mon profil</h2><div class="bsa-uname">@${profil.username}</div>
+    <button type="button" class="bsa-av bsa-big" aria-label="Changer la photo">${avatarHTML(profil)}</button>
+    <input type="file" accept="image/*" hidden><h2>Mon profil</h2><div class="bsa-uname">@${profil.username}</div>
     <label>Ton nom<input name="nom" maxlength="30" value=""></label>
     <div class="bsa-lang-box">
       <span class="bsa-lang-lbl">Langue du site</span>
@@ -376,9 +374,9 @@ function ouvrirProfil() {
     <button class="bsa-danger" type="button" data-del style="margin-top:10px">Supprimer mon compte</button>
     <div class="bsa-msg"></div></div></div>`;
   document.body.appendChild(el); ouverte = el;
-  const nom = $('input[name=nom]', el), msg = $('.bsa-msg', el), av = $('.bsa-big', el), file = $('.bsa-file', el);
+  const nom = $('input[name=nom]', el), msg = $('.bsa-msg', el), av = $('.bsa-big', el), file = $('input[type=file]', el);
   const btnCur = $('.bsa-lang-current', el), listeLang = $('.bsa-lang-list', el);
-  nom.value = profil.display_name || '';
+  nom.value = profil.display_name;
   const fermer = () => { el.remove(); ouverte = null; };
   $('.bsa-x', el).onclick = fermer; el.addEventListener('click', e => { if (e.target === el) fermer(); });
 
@@ -421,7 +419,7 @@ function ouvrirProfil() {
 
   av.onclick = () => file.click();
   let nouvelAvatar = null;
-  file.onchange = async () => {
+  file.onchange = async () => {                                   // photo réduite à 256 px avant envoi
     const fic = file.files[0]; if (!fic) return;
     msg.textContent = 'Envoi de la photo…'; msg.classList.add('info');
     try {
@@ -436,21 +434,17 @@ function ouvrirProfil() {
       av.innerHTML = `<img src="${nouvelAvatar}" alt="">`; msg.textContent = 'Photo prête : appuie sur Enregistrer.';
     } catch (_) { msg.classList.remove('info'); msg.textContent = 'Photo refusée (image trop lourde ?).'; }
   };
-
   $('.bsa-go', el).onclick = async () => {
-    if (estConnecte) appliquerLangue(langueChoisie);
     const { error } = await supabase.rpc('maj_profil', { p_nom: nom.value, p_avatar: nouvelAvatar });
     if (error) { msg.classList.remove('info'); msg.textContent = 'Impossible d’enregistrer.'; return; }
     await chargerProfil(); monterNavbar(true); fermer();
   };
-
   $('[data-out]', el).onclick = async () => {
     estConnecte = false;
     appliquerLangue('fr');
     await supabase.auth.signOut();
     location.href = '/';
   };
-
   $('[data-del]', el).onclick = () => {
     const pop = document.createElement('div');
     pop.className = 'bsa-pop';
@@ -487,33 +481,17 @@ function ouvrirProfil() {
 window.BSAuth = {
   ouvrir,
   ouvrirOuJouer: async () => { const { data } = await supabase.auth.getSession(); data.session ? (location.href = JEU) : ouvrir({ versJeu: true }); },
-  exiger: async () => { const { data } = await supabase.auth.getSession(); if (data.session) return true; ouvrir(); return false; },
+  exiger: async () => { const { data } = await supabase.auth.getSession(); if (data.session) return true; ouvrir(); return false; },   // ex. avant un like
   deconnexion: async () => { estConnecte = false; appliquerLangue('fr'); await supabase.auth.signOut(); location.href = '/'; },
   getLangue: () => (estConnecte ? langueActuelle : 'fr'),
   setLangue: code => { if (!estConnecte) return appliquerLangue('fr'); appliquerLangue(code); }
 };
-
 const { data: init } = await supabase.auth.getSession();
 estConnecte = !!init.session;
 window.BSAuth.connecte = estConnecte;
-if (estConnecte) {
-  await chargerProfil();
-  monterNavbar(true);
-} else {
-  appliquerLangue('fr');
-  monterNavbar(false);
-  if (OBLIGATOIRE) ouvrir({ versJeu: true });
-}
-
-supabase.auth.onAuthStateChange(async (ev, session) => {
+if (estConnecte) { await chargerProfil(); monterNavbar(true); } else { appliquerLangue('fr'); monterNavbar(false); if (OBLIGATOIRE) ouvrir({ versJeu: true }); }
+supabase.auth.onAuthStateChange((ev, session) => {
   estConnecte = !!session;
   window.BSAuth.connecte = estConnecte;
-  if (ev === 'SIGNED_OUT' || !session) {
-    profil = null;
-    monterNavbar(false);
-    appliquerLangue('fr');
-  } else if (ev === 'SIGNED_IN') {
-    await chargerProfil();
-    monterNavbar(true);
-  }
+  if (ev === 'SIGNED_OUT') { profil = null; monterNavbar(false); appliquerLangue('fr'); }
 });
