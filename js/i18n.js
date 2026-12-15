@@ -703,6 +703,65 @@
     init();
   }
 
+    function mountLanguageBar() {
+    if (!document.body || document.getElementById("bs-i18n-bar")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "bs-i18n-bar";
+    bar.style.cssText = [
+      "position:fixed",
+      "right:12px",
+      "bottom:12px",
+      "z-index:9999",
+      "display:flex",
+      "gap:6px",
+      "padding:6px",
+      "border-radius:999px",
+      "background:rgba(15,15,20,0.88)",
+      "backdrop-filter:blur(8px)",
+      "box-shadow:0 6px 20px rgba(0,0,0,0.25)"
+    ].join(";");
+
+    const labels = [
+      { code: "fr", text: "FR" },
+      { code: "en", text: "EN" },
+      { code: "ln", text: "Lingala" },
+      { code: "kg", text: "Kinkongo" }
+    ];
+
+    labels.forEach(({ code, text }) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = text;
+      btn.setAttribute("data-i18n-lang", code);
+      btn.style.cssText = [
+        "border:none",
+        "border-radius:999px",
+        "padding:6px 10px",
+        "font-size:12px",
+        "font-weight:600",
+        "cursor:pointer",
+        "background:transparent",
+        "color:#fff"
+      ].join(";");
+      btn.addEventListener("click", () => setLang(code));
+      bar.appendChild(btn);
+    });
+
+    const syncButtons = () => {
+      bar.querySelectorAll("button").forEach((b) => {
+        const active = b.getAttribute("data-i18n-lang") === currentLang;
+        b.style.background = active ? "#ffffff" : "transparent";
+        b.style.color = active ? "#111116" : "#ffffff";
+      });
+    };
+
+    window.addEventListener("bscompany:langchange", syncButtons);
+    syncButtons();
+    document.body.appendChild(bar);
+  }
+
+
   window.BS_I18N = {
     setLang,
     getLang: () => currentLang,
