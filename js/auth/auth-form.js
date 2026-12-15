@@ -69,7 +69,11 @@ st.textContent = `
 .bsa-file{display:none!important}
 .bsa-lang-box{text-align:left;margin:0 0 12px}
 .bsa-lang-lbl{display:block;font-size:12px;font-weight:700;color:var(--slate-600,#4B5567);margin-bottom:6px}
-.bsa-lang-list{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:6px;max-height:152px;overflow-y:auto;border:1.5px solid var(--border,#E4E9F5);border-radius:var(--radius-sm,10px);background:var(--bg,#F4F7FC);-webkit-overflow-scrolling:touch}
+.bsa-lang-current{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border-radius:var(--radius-sm,10px);border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease}
+.bsa-lang-current:hover,.bsa-lang-current[aria-expanded="true"]{border-color:var(--blue-600,#2F6FED);background:rgba(47,111,237,.08)}
+.bsa-lang-current-left{display:flex;align-items:center;gap:10px}
+.bsa-lang-arrow{font-size:12px;color:var(--slate-600,#4B5567)}
+.bsa-lang-list{list-style:none;margin:6px 0 0;padding:6px;display:flex;flex-direction:column;gap:6px;max-height:152px;overflow-y:auto;border:1.5px solid var(--blue-600,#2F6FED);border-radius:var(--radius-sm,10px);background:var(--bg,#F4F7FC);-webkit-overflow-scrolling:touch}
 .bsa-lang-item{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:8px;border:1.5px solid transparent;background:var(--surface,#fff);color:var(--ink,#10162B);font-size:14px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease}
 .bsa-lang-item:hover{border-color:var(--blue-600,#2F6FED);background:rgba(47,111,237,.08)}
 .bsa-lang-item.on{border-color:var(--blue-600,#2F6FED);background:var(--blue-600,#2F6FED);color:#fff}
@@ -313,6 +317,7 @@ function ouvrir(opts = {}) {
 let profil = null;
 const initiale = p => (p?.display_name || p?.username || '?').trim().charAt(0).toUpperCase();
 function avatarHTML(p) { return p?.avatar_url ? `<img src="${p.avatar_url}" alt="">` : initiale(p); }
+const getLangueObj = code => LANGUES.find(l => l.code === code) || LANGUES[0];
 
 async function chargerProfil() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -344,6 +349,7 @@ function monterNavbar(connecte) {
 function ouvrirProfil() {
   if (ouverte || !estConnecte || !profil) return;
   let langueChoisie = langueActuelle;
+  const courante = getLangueObj(langueChoisie);
   const itemsLangues = LANGUES.map(l =>
     `<li class="bsa-lang-item${l.code === langueChoisie ? ' on' : ''}" data-lang="${l.code}" role="button" tabindex="0"><span class="bsa-flag" aria-hidden="true">${l.flag}</span><span>${l.label}</span></li>`
   ).join('');
@@ -353,7 +359,17 @@ function ouvrirProfil() {
     <button type="button" class="bsa-av bsa-big" title="Cliquer pour changer la photo" aria-label="Changer la photo">${avatarHTML(profil)}</button>
     <input class="bsa-file" type="file" accept="image/*" hidden><h2>Mon profil</h2><div class="bsa-uname">@${profil.username}</div>
     <label>Ton nom<input name="nom" maxlength="30" value=""></label>
-    <div class="bsa-lang-box"><span class="bsa-lang-lbl">Langue du site</span><ul class="bsa-lang-list">${itemsLangues}</ul></div>
+    <div class="bsa-lang-box">
+      <span class="bsa-lang-lbl">Langue du site</span>
+      <button type="button" class="bsa-lang-current" aria-expanded="false">
+        <span class="bsa-lang-current-left">
+          <span class="bsa-flag" data-cur-flag aria-hidden="true">${courante.flag}</span>
+          <span data-cur-label>${courante.label}</span>
+        </span>
+        <span class="bsa-lang-arrow" data-cur-arrow aria-hidden="true">▼</span>
+      </button>
+      <ul class="bsa-lang-list" hidden>${itemsLangues}</ul>
+    </div>
     <button class="bsa-go" type="button">Enregistrer</button>
     <a class="bsa-sec" href="${JEU}" style="margin-top:10px">Jouer avec ma mascotte</a>
     <button class="bsa-sec" type="button" data-out style="margin-top:10px">Se déconnecter</button>
@@ -361,14 +377,33 @@ function ouvrirProfil() {
     <div class="bsa-msg"></div></div></div>`;
   document.body.appendChild(el); ouverte = el;
   const nom = $('input[name=nom]', el), msg = $('.bsa-msg', el), av = $('.bsa-big', el), file = $('.bsa-file', el);
+  const btnCur = $('.bsa-lang-current', el), listeLang = $('.bsa-lang-list', el);
   nom.value = profil.display_name || '';
   const fermer = () => { el.remove(); ouverte = null; };
   $('.bsa-x', el).onclick = fermer; el.addEventListener('click', e => { if (e.target === el) fermer(); });
 
+  const majBoutonCourant = code => {
+    const obj = getLangueObj(code);
+    $('[data-cur-flag]', el).textContent = obj.flag;
+    $('[data-cur-label]', el).textContent = obj.label;
+    el.querySelectorAll('.bsa-lang-item').forEach(li => li.classList.toggle('on', li.dataset.lang === code));
+  };
+
+  const setListeOuverte = ouverteListe => {
+    listeLang.hidden = !ouverteListe;
+    btnCur.setAttribute('aria-expanded', ouverteListe ? 'true' : 'false');
+    $('[data-cur-arrow]', el).textContent = ouverteListe ? '▲' : '▼';
+  };
+
+  btnCur.onclick = () => {
+    setListeOuverte(listeLang.hidden);
+  };
+
   const choisirLangue = async code => {
     if (!estConnecte) { appliquerLangue('fr'); return; }
     langueChoisie = code;
-    el.querySelectorAll('.bsa-lang-item').forEach(li => li.classList.toggle('on', li.dataset.lang === code));
+    majBoutonCourant(code);
+    setListeOuverte(false);
     appliquerLangue(code);
     const { data: { session } } = await supabase.auth.getSession();
     if (session) {
