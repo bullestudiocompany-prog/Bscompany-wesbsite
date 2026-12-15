@@ -424,6 +424,7 @@ function main() {
     SP.w.t = 0; GT.sort = false; neutral(); box.style.zIndex = 100000;
   }
   window.BulloForm = {
+    poser,
     entrer(r) {                                                      // elle arrive en courant sur le bord haut du formulaire
       reprendre(); poser(r.left - 100, r.top);
       return this.deplacer(r.left - 100, r.top, r.left + r.width / 2, r.top, 600, { vitesse: 5, ry: 1.1 }).then(() => tg({ ry: 0.2 }));
