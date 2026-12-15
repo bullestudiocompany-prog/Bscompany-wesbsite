@@ -315,7 +315,7 @@ function main() {
     visible = false; SP.w.t = 0; mode = 'away';
     if (popup) { if (window.BSAuth) window.BSAuth.ouvrirOuJouer(); else pop.classList.add('show'); }   // clic : inscription ou jeu
   }
-  const restart = () => { if (mode === 'life' || pop.classList.contains('show')) return; cancel(); life(); };
+  const restart = () => { if (mode === 'life' || window.BULLO_SEUL_FORMULAIRE || pop.classList.contains('show')) return; cancel(); life(); };
   pop.addEventListener('click', e => {
     if (e.target === pop || e.target.tagName === 'BUTTON') { pop.classList.remove('show'); setTimeout(restart, 800); }
   });
@@ -414,8 +414,54 @@ function main() {
     clearTimeout(scrollTimer); scrollTimer = setTimeout(() => { scrolling = false; release = true; }, 450);
   }, { passive: true });
 
+  /* ---------- La mascotte dans le formulaire d'inscription et dans la page du jeu ---------- */
+  const SOL = CH / 2 + 1.55 / UPP;                                   // hauteur des pieds dans le canvas (px)
+  const sur = p => p.catch(e => { if (e !== 'cancel') throw e; });
+  const poser = (cx, sol) => setBox(cx - CW / 2, sol - SOL);
+  function reprendre() {                                             // prend la main sur la mascotte (plus de vie autonome)
+    runId++; cancel(); mode = 'form'; visible = true; hangEl = null; release = true;
+    Object.assign(P, { hang: false, flip: 0, wave: 0, tap: 0, talk: 0, dangle: 0, yawn: 0, jv: 0, jy: 0, x: 0, face: 'normal' });
+    SP.w.t = 0; GT.sort = false; neutral(); box.style.zIndex = 100000;
+  }
+  window.BulloForm = {
+    entrer(r) {                                                      // elle arrive en courant sur le bord haut du formulaire
+      reprendre(); poser(r.left - 100, r.top);
+      return this.deplacer(r.left - 100, r.top, r.left + r.width / 2, r.top, 600, { vitesse: 5, ry: 1.1 }).then(() => tg({ ry: 0.2 }));
+    },
+    epingler(el) {                                                   // page du jeu : elle vit sur cet élément
+      reprendre(); tg({ ry: 0.2 });
+      const suivre = () => { const r = el.getBoundingClientRect(); poser(r.left + r.width / 2, r.bottom - 4); requestAnimationFrame(suivre); };
+      suivre();
+    },
+    deplacer(x0, y0, x1, y1, ms, o = {}) {                           // course d'un point (pieds, en px écran) à un autre
+      const v = o.vitesse || 7, f = o.facil || ease;
+      tg({ ry: o.ry !== undefined ? o.ry : (x1 >= x0 ? 1.1 : -1.1), aLz: 0.5, aRz: 0.5 }); SP.w.t = 1; P.spd = v;
+      return sur(anim(ms / 1000, (t, dt) => {
+        const p = f(Math.min(t / (ms / 1000), 1));
+        poser(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p); P.ph += v * 3.4 * dt; if (o.onFrame) o.onFrame(p);
+      }).then(() => { SP.w.t = 0; }));
+    },
+    sauterVers(x, sol, ms) {                                         // saut en arc, bras en l'air
+      const x0 = boxX + CW / 2, y0 = boxY + SOL;
+      P.face = 'happy'; tg({ ry: 0.2, aLz: 2.2, aRz: 2.2, sy: 1.1 });
+      return sur(anim(ms / 1000, t => {
+        const u = ease(Math.min(t / (ms / 1000), 1));
+        poser(x0 + (x - x0) * u, y0 + (sol - y0) * u - Math.sin(u * PI) * 55);
+      }).then(() => { SP.sy.x = 0.8; tg({ sy: 1, aLz: 0.9, aRz: 0.9 }); P.face = 'normal'; }));
+    },
+    regarder(x, y) {                                                 // elle tourne la tête vers un point de l'écran
+      const c = screenPos(), dx = x - c.x, dy = y - c.y;
+      tg({ ry: clamp(dx / 260, -1, 1) * 0.9, rx: clamp(dy / 300, -0.3, 0.5), ex: clamp(dx / 260, -1, 1) * 0.07, ey: -clamp(dy / 300, -1, 1) * 0.04 });
+    },
+    yeux(ferme) { P.face = ferme ? 'blink' : 'normal'; },
+    saut() { if (grounded()) { SP.sy.x = 0.8; P.jv = 6.5; tg({ sy: 1.1 }); } },
+    peur() { P.face = 'scared'; setTimeout(() => { if (P.face === 'scared') P.face = 'normal'; }, 1300); },
+    content() { P.face = 'happy'; this.saut(); setTimeout(() => { if (P.face === 'happy') P.face = 'normal'; }, 900); },
+    mort(oui) { if (oui === this._mort) return; this._mort = oui; if (oui) { tg({ rz: 1.3, sy: 0.9, aLz: 0.4, aRz: 0.4 }); P.face = 'blink'; } else { neutral(); tg({ ry: 0.2 }); } },
+    sortir() { box.style.zIndex = ''; neutral(); SP.w.t = 0; setBox(0, homeTop()); P.x = EDGE - 2.8; visible = false; mode = 'away'; }
+  };
   addEventListener('bsa-ferme', () => setTimeout(restart, 800));   // le formulaire est fermé : il revient
-  setTimeout(life, 1200);
+  if (!window.BULLO_SEUL_FORMULAIRE) setTimeout(life, 1200);
 }
 
 try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); }
