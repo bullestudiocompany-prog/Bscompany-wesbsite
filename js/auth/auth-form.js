@@ -15,8 +15,8 @@ const LANGUES = [
   { code: 'fr', label: 'Français', flag: '🇫🇷' },
   { code: 'en', label: 'English', flag: '🇬🇧' },
   { code: 'es', label: 'Español', flag: '🇪🇸' },
-  { code: 'kg', label: 'Kikongo (Congo-Brazzaville)', flag: '🇨🇬' },
-  { code: 'ln', label: 'Lingala', flag: '🇨🇬' }
+  { code: 'kg', label: 'Kikongo', flag: '🇨🇬' },
+  { code: 'ln', label: 'Lingala', flag: '🇨🇩' }
 ];
 
 let estConnecte = false;
@@ -69,11 +69,11 @@ st.textContent = `
 .bsa-file{display:none!important}
 .bsa-lang-box{text-align:left;margin:0 0 12px}
 .bsa-lang-lbl{display:block;font-size:12px;font-weight:700;color:var(--slate-600,#4B5567);margin-bottom:6px}
-.bsa-lang-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.bsa-lang-item{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);font-size:13px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease}
+.bsa-lang-list{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:6px;max-height:152px;overflow-y:auto;border:1.5px solid var(--border,#E4E9F5);border-radius:var(--radius-sm,10px);background:var(--bg,#F4F7FC);-webkit-overflow-scrolling:touch}
+.bsa-lang-item{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:8px;border:1.5px solid transparent;background:var(--surface,#fff);color:var(--ink,#10162B);font-size:14px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease}
 .bsa-lang-item:hover{border-color:var(--blue-600,#2F6FED);background:rgba(47,111,237,.08)}
 .bsa-lang-item.on{border-color:var(--blue-600,#2F6FED);background:var(--blue-600,#2F6FED);color:#fff}
-.bsa-flag{font-size:16px;line-height:1}
+.bsa-flag{font-size:17px;line-height:1;flex-shrink:0}
 .bsa-go,.bsa-g,.bsa-sec,.bsa-danger{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none}
 .bsa-go{background:var(--blue-600,#2F6FED);color:#fff;margin-top:4px}.bsa-go:hover{background:#255ed1}
 .bsa-g,.bsa-sec{background:var(--surface,#fff);color:var(--ink,#10162B);border:1.5px solid var(--border,#E4E9F5)}
