@@ -695,6 +695,7 @@
   function init() {
     translateTree(document.body);
     startObserver();
+    mountLanguageBar();
   }
 
   if (document.readyState === "loading") {
