@@ -440,12 +440,7 @@ function ouvrirProfil() {
   $('.bsa-go', el).onclick = async () => {
     if (estConnecte) appliquerLangue(langueChoisie);
     const { error } = await supabase.rpc('maj_profil', { p_nom: nom.value, p_avatar: nouvelAvatar });
-    if (error) {
-      console.error('Erreur maj_profil :', error);
-      msg.classList.remove('info');
-      msg.textContent = 'Impossible d’enregistrer : ' + (error.message || 'erreur Supabase');
-      return;
-    }
+    if (error) { msg.classList.remove('info'); msg.textContent = 'Impossible d’enregistrer.'; return; }
     await chargerProfil(); monterNavbar(true); fermer();
   };
 
