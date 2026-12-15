@@ -35,6 +35,9 @@ st.textContent = `
 .bsa-go{background:var(--blue-600,#2F6FED);color:#fff;margin-top:4px}.bsa-go:hover{background:#255ed1}
 .bsa-g,.bsa-sec{background:var(--surface,#fff);color:var(--ink,#10162B);border:1.5px solid var(--border,#E4E9F5)}
 .bsa-go:disabled{opacity:.6}
+.bsa-code-in{text-align:center!important;letter-spacing:8px;font-size:24px!important;font-weight:800}
+.bsa-link{background:none;border:0;color:var(--blue-600,#2F6FED);font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:8px 4px}
+.bsa-link:disabled{color:var(--slate-400,#8A93A8);cursor:default}
 .bsa-or{display:flex;align-items:center;gap:10px;color:var(--slate-400,#8A93A8);font-size:12px;margin:12px 0}
 .bsa-or:before,.bsa-or:after{content:"";flex:1;height:1px;background:var(--border,#E4E9F5)}
 .bsa-msg{min-height:18px;margin-top:10px;font-size:13px;font-weight:600;color:#d64545}.bsa-msg.info{color:var(--blue-600,#2F6FED)}
@@ -69,6 +72,7 @@ const traduire = e => {
   if (c === 'over_request_rate_limit' || /rate limit/i.test(m)) return 'Trop de tentatives. Réessaie dans quelques minutes. (' + (c || m) + ')';
   if (c === 'signup_disabled') return 'Les inscriptions sont désactivées dans Supabase (Authentication > Sign In / Providers).';
   if (c === 'email_not_confirmed' || /not confirmed/i.test(m)) return 'Adresse e-mail non confirmée (réglage Supabase : désactive « Confirm email »).';
+  if (c === 'otp_expired' || /token has expired|otp/i.test(m)) return 'Code incorrect ou expiré. Demande un nouveau code.';
   if (c === 'invalid_credentials' || /invalid login/i.test(m)) return 'E-mail ou mot de passe incorrect.';
   if (c === 'user_already_exists' || c === 'email_exists' || /already (been )?registered/i.test(m)) return 'Cette adresse e-mail a déjà un compte : connecte-toi.';
   if (c === 'weak_password' || /password should/i.test(m)) return 'Mot de passe trop court (6 caractères minimum).';
@@ -98,14 +102,22 @@ function ouvrir(opts = {}) {
   <form class="bsa-card" novalidate>${fermable ? '<button type="button" class="bsa-x" aria-label="Fermer">×</button>' : ''}
     <img class="bsa-logo" src="${LOGO}" alt="BSCompany"><h2>Rejoins la bulle</h2>
     <p class="bsa-sub">Ton compte garde ta mascotte, tes pièces et tout ce que tu as lu.</p>
-    <div class="bsa-tabs"><button type="button" data-t="in">Inscription</button><button type="button" data-t="co">Connexion</button></div>
+    <div class="bsa-main"><div class="bsa-tabs"><button type="button" data-t="in">Inscription</button><button type="button" data-t="co">Connexion</button></div>
     <label class="f-ins">Ton nom<input name="nom" maxlength="30" autocomplete="name" placeholder="Comment on t’appelle ?"></label>
     <label class="f-ins">Nom d’utilisateur<input name="pseudo" maxlength="20" autocomplete="username" autocapitalize="none" placeholder="ex. bulle_fan"></label>
     <label>Adresse e-mail<input name="email" type="email" autocomplete="email" autocapitalize="none" placeholder="toi@exemple.com"></label>
     <label>Mot de passe<input name="mdp" type="password" placeholder="6 caractères minimum"></label>
     <button class="bsa-go" type="submit"></button>
     <div class="bsa-or">ou</div>
-    <button class="bsa-g" type="button">${G_SVG}<span></span></button>
+    <button class="bsa-g" type="button">${G_SVG}<span></span></button></div>
+    <div class="bsa-code" hidden>
+      <h2 style="font-size:17px;margin:4px 0 6px">Vérifie ton e-mail</h2>
+      <p class="bsa-sub" style="display:block">On a envoyé un code à <b class="bsa-dest"></b>. Entre-le ici pour confirmer que c’est bien toi.</p>
+      <label>Code de confirmation<input name="code" class="bsa-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••"></label>
+      <button class="bsa-go bsa-go2" type="submit">Valider le code</button>
+      <button class="bsa-link bsa-renvoi" type="button">Renvoyer le code</button>
+      <button class="bsa-link bsa-retour" type="button">Changer d’adresse e-mail</button>
+    </div>
     <div class="bsa-msg" role="alert"></div></form></div>`;
   document.body.appendChild(el);
   ouverte = el;
@@ -117,6 +129,7 @@ function ouvrir(opts = {}) {
   const mp = mascotte3D();
   const m = fn => mp.then(M => { if (M && ouverte === el) return fn(M); });
   const centre = i => { const r = i.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  let etape = 'saisie', emailCode = '', tRenvoi = 0;
   let occupe = true;                                              // true pendant les animations de la mascotte
   const reposer = () => { if (!occupe) m(M => { const r = card.getBoundingClientRect(); M.poser(r.left + r.width / 2, r.top); }); };
   m(M => M.entrer(card.getBoundingClientRect()).then(() => { occupe = false; reposer(); }));
@@ -164,16 +177,46 @@ function ouvrir(opts = {}) {
     if (libre === false) return { erreur: 'Ce nom d’utilisateur est déjà pris.' };
     const { data, error } = await supabase.auth.signUp({ email, password: mdp, options: { data: { display_name: nom, username: pseudo } } });
     if (error) return { erreur: traduire(error) };
-    if (data.session) return { ok: true };
-    const r = await supabase.auth.signInWithPassword({ email, password: mdp });   // pas de session : on connecte tout de suite
-    return r.error ? { erreur: traduire(r.error) } : { ok: true };
+    return data.session ? { ok: true } : { code: email };            // pas de session : un code vient d’être envoyé par e-mail
   }
   async function connecter(email, mdp) {
     const { error } = await supabase.auth.signInWithPassword({ email, password: mdp });
+    if (error && (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message))) {   // compte jamais confirmé : on renvoie un code
+      const r = await supabase.auth.resend({ type: 'signup', email });
+      return r.error ? { erreur: traduire(r.error) } : { code: email };
+    }
     return error ? { erreur: traduire(error) } : { ok: true };
+  }
+  const main = $('.bsa-main', el), blocCode = $('.bsa-code', el), renvoi = $('.bsa-renvoi', el);
+  function cooldown() {
+    clearInterval(tRenvoi); let t = 60; renvoi.disabled = true;
+    const maj = () => { renvoi.textContent = t > 0 ? `Renvoyer le code (${t} s)` : 'Renvoyer le code'; renvoi.disabled = t > 0; };
+    maj(); tRenvoi = setInterval(() => { t--; maj(); if (t <= 0) clearInterval(tRenvoi); }, 1000);
+  }
+  function versCode(adr) {
+    etape = 'code'; emailCode = adr; main.hidden = true; blocCode.hidden = false;
+    $('.bsa-dest', el).textContent = adr; f.code.value = ''; dire(''); cooldown(); f.code.focus();
+    m(M => { M.yeux(false); M.content(); });
+  }
+  renvoi.onclick = async () => {
+    dire(''); const { error } = await supabase.auth.resend({ type: 'signup', email: emailCode });
+    if (error) dire(traduire(error)); else { dire('Code renvoyé. Regarde aussi dans tes courriers indésirables.', true); cooldown(); }
+  };
+  $('.bsa-retour', el).onclick = () => { etape = 'saisie'; clearInterval(tRenvoi); blocCode.hidden = true; main.hidden = false; dire(''); };
+  async function verifier() {
+    const code = f.code.value.replace(/\s/g, '');
+    if (!/^\d{6,8}$/.test(code)) { dire('Entre le code reçu par e-mail (6 à 8 chiffres).'); secouer(); m(M => M.peur()); return; }
+    $('.bsa-go2', el).disabled = true; occupe = true;
+    const r = card.getBoundingClientRect(), g = { r, W: innerWidth + r.width };
+    const course = pousse(g);
+    const { error } = await supabase.auth.verifyOtp({ email: emailCode, token: code, type: 'signup' });
+    await course;
+    if (!error) { await attendre(150); location.href = JEU; return; }
+    await revient(g); occupe = false; $('.bsa-go2', el).disabled = false; dire(traduire(error));
   }
   card.addEventListener('submit', async e => {
     e.preventDefault(); dire('');
+    if (etape === 'code') return verifier();
     const ins = onglet === 'in', nom = f.nom.value.trim(), pseudo = f.pseudo.value.trim().toLowerCase(), email = f.email.value.trim().toLowerCase(), mdp = f.mdp.value;
     const bad = ins && !nom ? 'Dis-nous comment t’appeler.'
       : ins && !/^[a-z0-9_]{3,20}$/.test(pseudo) ? 'Nom d’utilisateur : 3 à 20 lettres minuscules, chiffres ou _.'
@@ -187,6 +230,7 @@ function ouvrir(opts = {}) {
     await course;
     if (res.ok) { await attendre(150); if (versJeu || ins) location.href = JEU; else location.reload(); return; }
     await revient(g); occupe = false; $('.bsa-go', el).disabled = false;
+    if (res.code) return versCode(res.code);
     dire(res.erreur || res.info, !res.erreur);
   });
   $('.bsa-g', el).onclick = async () => {
