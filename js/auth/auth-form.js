@@ -43,16 +43,38 @@ st.textContent = `
 .bsa-pill{background:var(--blue-600,#2F6FED);color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .bsa-big{width:84px;height:84px;font-size:30px;margin:0 auto 10px;display:flex}
 .bsa-uname{color:var(--slate-400,#8A93A8);font-size:13px;margin-bottom:14px}
+.bsa{overflow-y:auto;overflow-x:hidden;align-items:flex-start;-webkit-overflow-scrolling:touch}
+.bsa-wrap{margin:auto}
+@media (max-width:520px),(max-height:720px){
+ .bsa{padding:88px 12px 14px}
+ .bsa-card{padding:18px 16px 14px;border-radius:18px}
+ .bsa-logo{height:30px;margin-bottom:2px}
+ .bsa h2{font-size:17px}
+ .bsa-sub{display:none}
+ .bsa-tabs{margin:10px 0}
+ .bsa-tabs button{padding:8px;font-size:13px}
+ .bsa label{margin-bottom:8px;font-size:11px}
+ .bsa input{padding:10px 12px;font-size:16px;margin-top:3px}
+ .bsa-go,.bsa-g,.bsa-sec{padding:11px;font-size:14px}
+ .bsa-or{margin:8px 0}
+ .bsa-av:not(.bsa-big){width:32px;height:32px;font-size:13px}
+}
 `;
 document.head.appendChild(st);
 
 const G_SVG = '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
-const traduire = m => /invalid login/i.test(m) ? 'E-mail ou mot de passe incorrect.'
-  : /not confirmed/i.test(m) ? 'Adresse e-mail non confirmée (réglage Supabase : désactive « Confirm email »).'
-  : /already registered|already been registered/i.test(m) ? 'Cette adresse e-mail a déjà un compte : connecte-toi.'
-  : /password should/i.test(m) ? 'Mot de passe trop court (6 caractères minimum).'
-  : /rate limit/i.test(m) ? 'Trop d’essais. Réessaie dans quelques minutes.'
-  : /invalid/i.test(m) ? 'Cette adresse e-mail est refusée.' : 'Un problème est survenu (' + m + ').';
+const traduire = e => {
+  const m = typeof e === 'string' ? e : (e.message || ''), c = typeof e === 'string' ? '' : (e.code || '');
+  if (c === 'over_email_send_rate_limit') return 'Limite d’e-mails atteinte côté Supabase. Désactive « Confirm email » (Authentication), puis réessaie dans environ 1 heure.';
+  if (c === 'over_request_rate_limit' || /rate limit/i.test(m)) return 'Trop de tentatives. Réessaie dans quelques minutes. (' + (c || m) + ')';
+  if (c === 'signup_disabled') return 'Les inscriptions sont désactivées dans Supabase (Authentication > Sign In / Providers).';
+  if (c === 'email_not_confirmed' || /not confirmed/i.test(m)) return 'Adresse e-mail non confirmée (réglage Supabase : désactive « Confirm email »).';
+  if (c === 'invalid_credentials' || /invalid login/i.test(m)) return 'E-mail ou mot de passe incorrect.';
+  if (c === 'user_already_exists' || c === 'email_exists' || /already (been )?registered/i.test(m)) return 'Cette adresse e-mail a déjà un compte : connecte-toi.';
+  if (c === 'weak_password' || /password should/i.test(m)) return 'Mot de passe trop court (6 caractères minimum).';
+  if (c === 'email_address_invalid' || /invalid/i.test(m)) return 'Cette adresse e-mail est refusée.';
+  return 'Un problème est survenu (' + (c ? c + ' : ' : '') + m + ').';
+};
 
 let ouverte = null, versJeu = false;
 
@@ -95,7 +117,10 @@ function ouvrir(opts = {}) {
   const mp = mascotte3D();
   const m = fn => mp.then(M => { if (M && ouverte === el) return fn(M); });
   const centre = i => { const r = i.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  m(M => M.entrer(card.getBoundingClientRect()));
+  let occupe = true;                                              // true pendant les animations de la mascotte
+  const reposer = () => { if (!occupe) m(M => { const r = card.getBoundingClientRect(); M.poser(r.left + r.width / 2, r.top); }); };
+  m(M => M.entrer(card.getBoundingClientRect()).then(() => { occupe = false; reposer(); }));
+  el.addEventListener('scroll', reposer); addEventListener('resize', reposer);
 
   function regler() {
     const ins = onglet === 'in';
@@ -112,7 +137,7 @@ function ouvrir(opts = {}) {
   f.mdp.addEventListener('focus', () => m(M => { M.regarder(...centre(f.mdp)); M.yeux(true); }));     // il ferme les yeux pour le mot de passe
   f.mdp.addEventListener('blur', () => m(M => M.yeux(false)));
 
-  const fermer = () => { mp.then(M => M && M.sortir()); el.remove(); ouverte = null; window.dispatchEvent(new Event('bsa-ferme')); };
+  const fermer = () => { removeEventListener('resize', reposer); mp.then(M => M && M.sortir()); el.remove(); ouverte = null; window.dispatchEvent(new Event('bsa-ferme')); };
   if (fermable) { $('.bsa-x', el).onclick = fermer; el.addEventListener('click', e => { if (e.target === el) fermer(); }); }
 
   // la mascotte saute à côté du formulaire, puis court en le poussant hors de l’écran
@@ -138,14 +163,14 @@ function ouvrir(opts = {}) {
     if (e0) return { erreur: 'Service indisponible (' + e0.message + ').' };
     if (libre === false) return { erreur: 'Ce nom d’utilisateur est déjà pris.' };
     const { data, error } = await supabase.auth.signUp({ email, password: mdp, options: { data: { display_name: nom, username: pseudo } } });
-    if (error) return { erreur: traduire(error.message) };
+    if (error) return { erreur: traduire(error) };
     if (data.session) return { ok: true };
     const r = await supabase.auth.signInWithPassword({ email, password: mdp });   // pas de session : on connecte tout de suite
-    return r.error ? { erreur: traduire(r.error.message) } : { ok: true };
+    return r.error ? { erreur: traduire(r.error) } : { ok: true };
   }
   async function connecter(email, mdp) {
     const { error } = await supabase.auth.signInWithPassword({ email, password: mdp });
-    return error ? { erreur: traduire(error.message) } : { ok: true };
+    return error ? { erreur: traduire(error) } : { ok: true };
   }
   card.addEventListener('submit', async e => {
     e.preventDefault(); dire('');
@@ -157,11 +182,11 @@ function ouvrir(opts = {}) {
     if (bad) { dire(bad); secouer(); m(M => M.peur()); return; }
     $('.bsa-go', el).disabled = true;
     const r = card.getBoundingClientRect(), g = { r, W: innerWidth + r.width };
-    const course = pousse(g);
+    occupe = true; const course = pousse(g);
     let res; try { res = ins ? await inscrire(nom, pseudo, email, mdp) : await connecter(email, mdp); } catch (_) { res = { erreur: 'Connexion impossible. Vérifie ton internet.' }; }
     await course;
     if (res.ok) { await attendre(150); if (versJeu || ins) location.href = JEU; else location.reload(); return; }
-    await revient(g); $('.bsa-go', el).disabled = false;
+    await revient(g); occupe = false; $('.bsa-go', el).disabled = false;
     dire(res.erreur || res.info, !res.erreur);
   });
   $('.bsa-g', el).onclick = async () => {
@@ -186,11 +211,11 @@ async function chargerProfil() {
 function monterNavbar(connecte) {
   const zone = $('.nav-actions'); if (!zone) return;
   $('#bsa-nav', zone)?.remove();
+  if (!connecte) return;                                          // déconnecté : rien dans la barre, on passe par la mascotte
   const b = document.createElement('button');
-  b.id = 'bsa-nav'; b.type = 'button';
-  if (connecte) { b.className = 'bsa-av'; b.innerHTML = avatarHTML(profil); b.setAttribute('aria-label', 'Mon profil'); b.onclick = ouvrirProfil; }
-  else { b.className = 'bsa-pill'; b.textContent = 'Connexion'; b.onclick = () => ouvrir(); }
-  zone.prepend(b);
+  b.id = 'bsa-nav'; b.type = 'button'; b.className = 'bsa-av'; b.innerHTML = avatarHTML(profil);
+  b.setAttribute('aria-label', 'Mon profil'); b.onclick = ouvrirProfil;
+  zone.append(b);
 }
 function ouvrirProfil() {
   if (ouverte) return;
