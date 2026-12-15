@@ -483,7 +483,7 @@ window.BSAuth = {
   deconnexion: async () => { estConnecte = false; appliquerLangue('fr'); await supabase.auth.signOut(); location.href = '/'; },
   getLangue: () => (estConnecte ? langueActuelle : 'fr'),
   setLangue: code => { if (!estConnecte) return appliquerLangue('fr'); appliquerLangue(code); }
-};
+}; 
 const { data: init } = await supabase.auth.getSession();
 estConnecte = !!init.session;
 window.BSAuth.connecte = estConnecte;
