@@ -13,7 +13,6 @@
   const DEFAULT_LANG = "fr";
   const SUPPORTED_LANGS = ["fr", "en", "ln", "kg"];
 
-  // Dictionnaire de référence en français -> traductions
   const FR_TO_LANGS = {
     // Titres & navigation
     "BSCompany — Partagez votre bulle": {
@@ -543,28 +542,36 @@
     }
   };
 
-  // Index bidirectionnel : n'importe quelle langue connue -> traduction vers targetLang
   const PHRASE_TO_FR = {};
   for (const [fr, langs] of Object.entries(FR_TO_LANGS)) {
     PHRASE_TO_FR[fr] = fr;
-    for (const [langCode, val] of Object.entries(langs)) {
+    for (const val of Object.values(langs)) {
       if (val && !PHRASE_TO_FR[val]) {
         PHRASE_TO_FR[val] = fr;
       }
     }
   }
 
-  function getSavedLang() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return SUPPORTED_LANGS.includes(saved) ? saved : DEFAULT_LANG;
-    } catch (_) {
-      return DEFAULT_LANG;
-    }
+  let isConnected = false;
+  let currentLang = DEFAULT_LANG;
+  let observer = null;
+
+  function sanitizeLang(code) {
+    return SUPPORTED_LANGS.includes(code) ? code : DEFAULT_LANG;
   }
 
-  let currentLang = getSavedLang();
-  let observer = null;
+  function hasSupabaseSessionInStorage() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+          const raw = localStorage.getItem(k);
+          if (raw && raw.includes("access_token")) return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
 
   function translatePhrase(raw) {
     const normalized = raw.replace(/\s+/g, " ").trim();
@@ -573,16 +580,15 @@
     const frBase = PHRASE_TO_FR[normalized];
     if (!frBase) return raw;
 
+    const effectiveLang = isConnected ? currentLang : DEFAULT_LANG;
     const translated =
-      currentLang === "fr"
+      effectiveLang === "fr"
         ? frBase
-        : (FR_TO_LANGS[frBase] && FR_TO_LANGS[frBase][currentLang]) || frBase;
+        : (FR_TO_LANGS[frBase] && FR_TO_LANGS[frBase][effectiveLang]) || frBase;
 
     const leadMatch = raw.match(/^\s*/);
     const trailMatch = raw.match(/\s*$/);
-    const lead = leadMatch ? leadMatch[0] : "";
-    const trail = trailMatch ? trailMatch[0] : "";
-    return `${lead}${translated}${trail}`;
+    return `${leadMatch ? leadMatch[0] : ""}${translated}${trailMatch ? trailMatch[0] : ""}`;
   }
 
   function translateTextNode(node) {
@@ -601,7 +607,8 @@
 
   function translateTree(root = document.body) {
     if (!root) return;
-    document.documentElement.lang = currentLang;
+    const effectiveLang = isConnected ? currentLang : DEFAULT_LANG;
+    document.documentElement.lang = effectiveLang;
 
     const nextTitle = translatePhrase(document.title || "");
     if (nextTitle !== document.title) {
@@ -623,88 +630,17 @@
         }
       }
     });
-
-    root.querySelectorAll("[data-i18n-select]").forEach((sel) => {
-      sel.value = currentLang;
-    });
-
-    root.querySelectorAll("[data-i18n-lang]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.getAttribute("data-i18n-lang") === currentLang);
-    });
   }
 
-  function startObserver() {
-    if (observer || !document.body) return;
-    observer = new MutationObserver((mutations) => {
-      observer.disconnect();
-      try {
-        for (const m of mutations) {
-          if (m.type === "characterData") {
-            translateTextNode(m.target);
-          } else if (m.type === "childList") {
-            m.addedNodes.forEach((n) => {
-              if (n.nodeType === Node.TEXT_NODE) {
-                translateTextNode(n);
-              } else if (n.nodeType === Node.ELEMENT_NODE) {
-                translateTree(n);
-              }
-            });
-          }
-        }
-      } finally {
-        observer.observe(document.body, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        });
-      }
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
+  function removeLanguageBar() {
+    document.getElementById("bs-i18n-bar")?.remove();
   }
 
-  function setLang(lang) {
-    if (!SUPPORTED_LANGS.includes(lang)) return;
-    currentLang = lang;
-    try {
-      localStorage.setItem(STORAGE_KEY, lang);
-    } catch (_) {}
-    translateTree(document.body);
-    window.dispatchEvent(new CustomEvent("bscompany:langchange", { detail: { lang: currentLang } }));
-  }
-
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-i18n-lang]");
-    if (btn) {
-      e.preventDefault();
-      setLang(btn.getAttribute("data-i18n-lang"));
+  function mountLanguageBar() {
+    if (!isConnected) {
+      removeLanguageBar();
+      return;
     }
-  });
-
-  document.addEventListener("change", (e) => {
-    const sel = e.target.closest("[data-i18n-select]");
-    if (sel) {
-      setLang(sel.value);
-    }
-  });
-
-  function init() {
-    translateTree(document.body);
-    startObserver();
-    mountLanguageBar();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
-
-    function mountLanguageBar() {
     if (!document.body || document.getElementById("bs-i18n-bar")) return;
 
     const bar = document.createElement("div");
@@ -762,10 +698,108 @@
     document.body.appendChild(bar);
   }
 
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver((mutations) => {
+      observer.disconnect();
+      try {
+        for (const m of mutations) {
+          if (m.type === "characterData") {
+            translateTextNode(m.target);
+          } else if (m.type === "childList") {
+            m.addedNodes.forEach((n) => {
+              if (n.nodeType === Node.TEXT_NODE) {
+                translateTextNode(n);
+              } else if (n.nodeType === Node.ELEMENT_NODE) {
+                translateTree(n);
+              }
+            });
+          }
+        }
+      } finally {
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+  }
+
+  function setLang(lang) {
+    if (!isConnected) {
+      currentLang = DEFAULT_LANG;
+      translateTree(document.body);
+      return;
+    }
+    currentLang = sanitizeLang(lang);
+    try {
+      localStorage.setItem(STORAGE_KEY, currentLang);
+    } catch (_) {}
+    translateTree(document.body);
+    window.dispatchEvent(new CustomEvent("bscompany:langchange", { detail: { lang: currentLang } }));
+  }
+
+  function setConnected(connected, lang = null) {
+    isConnected = !!connected;
+    if (!isConnected) {
+      currentLang = DEFAULT_LANG;
+      removeLanguageBar();
+      translateTree(document.body);
+      window.dispatchEvent(new CustomEvent("bscompany:langchange", { detail: { lang: currentLang } }));
+      return;
+    }
+
+    let saved = DEFAULT_LANG;
+    try {
+      saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("bsa-lang") || DEFAULT_LANG;
+    } catch (_) {}
+
+    currentLang = sanitizeLang(lang || saved);
+    try {
+      localStorage.setItem(STORAGE_KEY, currentLang);
+    } catch (_) {}
+    mountLanguageBar();
+    translateTree(document.body);
+    window.dispatchEvent(new CustomEvent("bscompany:langchange", { detail: { lang: currentLang } }));
+  }
+
+  function init() {
+    isConnected = Boolean(window.BSAuth?.connecte) || hasSupabaseSessionInStorage();
+    if (isConnected) {
+      try {
+        currentLang = sanitizeLang(
+          localStorage.getItem(STORAGE_KEY) || localStorage.getItem("bsa-lang") || DEFAULT_LANG
+        );
+      } catch (_) {
+        currentLang = DEFAULT_LANG;
+      }
+      mountLanguageBar();
+    } else {
+      currentLang = DEFAULT_LANG;
+      removeLanguageBar();
+    }
+    translateTree(document.body);
+    startObserver();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 
   window.BS_I18N = {
     setLang,
-    getLang: () => currentLang,
+    setConnected,
+    getLang: () => (isConnected ? currentLang : DEFAULT_LANG),
+    isConnected: () => isConnected,
     refresh: () => translateTree(document.body)
   };
 })();
