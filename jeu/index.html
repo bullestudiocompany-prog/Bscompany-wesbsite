@@ -2,85 +2,233 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ma mascotte — BSCompany</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bullo — BSCompany</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2F6FED">
+<meta name="theme-color" content="#2a2f7a">
 <link rel="icon" href="/img/icon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/main.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
-  main{max-width:440px;margin:0 auto;padding:18px 16px 60px}
-  .haut{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-  .carte{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:20px;margin-bottom:14px;text-align:center}
-  #scene{height:130px}
-  #nom{font-size:21px;font-weight:800}.petit{color:var(--slate-600);font-size:14px;margin-top:4px}
-  .jauge{text-align:left;font-size:13px;font-weight:700;margin:12px 0 0}
-  .jauge div{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:5px}
-  .jauge span{display:block;height:100%;background:var(--blue-600);transition:width .4s}
-  .jauge.bas span{background:#e5645b}
-  .rang{display:flex;gap:8px;margin-top:14px}.rang>*{flex:1}
-  button.second,a.second{background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:999px;padding:12px;font-weight:700;font-size:14px;text-align:center}
-  button.principal{background:var(--blue-600);color:#fff;border-radius:999px;padding:12px;font-weight:700;font-size:14px}
-  button:disabled{opacity:.5}
-  input{width:100%;padding:12px;border:1.5px solid var(--border);background:var(--bg);color:var(--ink);border-radius:10px;font:inherit}
-  #msg{text-align:center;min-height:20px;font-size:14px;font-weight:600;color:#d64545;margin-top:6px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#2a2f7a;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#fff;touch-action:manipulation;user-select:none}
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #hud button{pointer-events:auto;font-family:inherit;cursor:pointer}
+  .pastille{background:rgba(28,34,104,.88);border:2px solid rgba(255,255,255,.35);border-radius:999px;box-shadow:0 3px 0 rgba(10,14,60,.5)}
+  /* ----- haut ----- */
+  .haut{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .profil{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;pointer-events:auto}
+  .ava{width:46px;height:46px;border-radius:50%;background:#3f9cf0;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden;flex:none}
+  .ava img{width:100%;height:100%;object-fit:cover}
+  .nom b{display:block;font-size:17px;line-height:1.1;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nom small{font-size:12px;font-weight:700;opacity:.9}
+  .xp{height:8px;width:96px;background:#0e1350;border-radius:5px;overflow:hidden;margin-top:3px}.xp i{display:block;height:100%;width:0;background:#26b6ff;transition:width .8s}
+  .jauges{display:flex;gap:6px;flex:1;min-width:0}
+  .jauge{display:flex;align-items:center;gap:5px;padding:3px 10px 3px 4px;flex:1;min-width:0}
+  .jauge .ic{font-size:22px;flex:none}.jauge small{font-size:11px;font-weight:800;display:block;line-height:1}
+  .barre{height:9px;background:#0e1350;border-radius:5px;overflow:hidden;margin-top:3px}.barre i{display:block;height:100%;width:100%;border-radius:5px;transition:width 1.2s}
+  #j-faim i{background:#4cd137}#j-proprete i{background:#3aa8ff}#j-sommeil i{background:#a55bff}
+  .jauge.bas i{background:#ff5a4d!important;animation:clig .8s infinite}@keyframes clig{50%{opacity:.45}}
+  .cote{display:flex;gap:6px;align-items:center;margin-left:auto}
+  .pieces{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 4px;font-weight:800;font-size:17px}
+  .piece{width:34px;height:34px;border-radius:50%;background:radial-gradient(#ffe27a,#f2a900);border:2px solid #fff3b0;color:#a85b00;display:flex;align-items:center;justify-content:center;font-weight:800}
+  .rond{width:36px;height:36px;border-radius:50%;border:2px solid #fff;background:#2fbf4a;color:#fff;font-size:22px;font-weight:800;line-height:1;padding:0}
+  #b-menu{background:#4c5593;width:44px;height:44px;font-size:22px}
+  /* ----- boutons ----- */
+  .bt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:3px solid #7a90ee;background:linear-gradient(#fff,#d6e2ff);border-radius:18px;box-shadow:0 4px 0 #5a70cc;color:#16206b;font-weight:800;font-size:12px;padding:6px 2px;min-height:62px;position:relative}
+  .bt .em{font-size:28px;line-height:1}.bt:active{transform:translateY(3px);box-shadow:0 1px 0 #5a70cc}
+  .bt .pt{position:absolute;right:-5px;top:-7px;background:#ff3b30;color:#fff;border:2px solid #fff;border-radius:50%;width:22px;height:22px;font-size:13px;display:none;align-items:center;justify-content:center}
+  .bt.alerte .pt{display:flex}
+  .jouer{background:linear-gradient(#ffe45c,#ffb800);border-color:#c97800;box-shadow:0 5px 0 #a86100;color:#4a1b00;font-size:20px;flex-direction:row;gap:8px}
+  .jouer .em{font-size:26px}
+  .dock{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px}
+  .occupe .bt,.occupe .rond,.occupe #b-menu{opacity:.55;pointer-events:none!important}
+  /* paysage : disposition comme la maquette */
+  @media (orientation:landscape) and (min-width:700px){
+    .dock{display:contents}
+    .dock .bt{position:absolute;width:96px;min-height:92px;font-size:15px}.dock .bt .em{font-size:38px}
+    .b-nourrir{left:12px;top:92px}.b-nettoyer{left:12px;top:196px}.b-dormir{left:12px;top:300px}
+    .b-boutique{right:12px;top:92px}.b-vetements{right:12px;top:196px}
+    .b-succes{left:122px;bottom:12px;width:84px!important;min-height:80px!important}.b-quetes{left:216px;bottom:12px;width:84px!important;min-height:80px!important}
+    .jouer{right:14px;bottom:14px;width:240px!important;min-height:78px!important;font-size:30px!important}
+    .haut{left:100px;right:100px}.jauge small{font-size:12px}
+  }
+  /* ----- fenêtres ----- */
+  #fen{position:fixed;inset:0;background:rgba(10,12,50,.6);display:none;align-items:flex-end;justify-content:center;z-index:5}
+  #fen.on{display:flex}
+  .feuille{background:#f4f6ff;color:#16206b;width:100%;max-width:520px;max-height:82%;overflow:auto;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -6px 30px rgba(0,0,0,.35);animation:monte .25s ease-out}
+  @keyframes monte{from{transform:translateY(40px);opacity:0}}
+  @media (orientation:landscape) and (min-width:700px){#fen{align-items:center}.feuille{border-radius:24px}}
+  .feuille h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+  .feuille h2 button{background:#dfe6ff;border:0;border-radius:50%;width:34px;height:34px;font-size:20px;color:#16206b}
+  .onglets{display:flex;gap:6px;margin-bottom:10px}.onglets button{flex:1;border:0;border-radius:999px;padding:9px;font-weight:800;background:#dfe6ff;color:#16206b}.onglets button.on{background:#3a58d8;color:#fff}
+  .liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+  .art{background:#fff;border:2px solid #d3dcff;border-radius:16px;padding:10px 6px;text-align:center;font-weight:800;font-size:13px;color:#16206b;font-family:inherit;cursor:pointer}
+  .art .em{font-size:34px;display:block}.art small{display:block;font-weight:700;color:#5a678f;margin-top:2px}
+  .art.actif{border-color:#3a58d8;background:#e8eeff}.art:disabled{opacity:.45}
+  .vide{text-align:center;padding:14px;font-weight:700;color:#5a678f}
+  .feuille input{width:100%;padding:12px;border:2px solid #d3dcff;border-radius:12px;font:inherit;font-size:16px;margin:6px 0}
+  .feuille .gros{display:block;width:100%;border:0;border-radius:999px;padding:12px;font:inherit;font-weight:800;font-size:15px;background:#3a58d8;color:#fff;margin-top:8px;cursor:pointer}
+  .feuille .gros.clair{background:#dfe6ff;color:#16206b}
+  #toast{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translate(-50%,-10px);background:#fff;color:#16206b;font-weight:800;padding:10px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.3);opacity:0;transition:.25s;z-index:9;max-width:90%;text-align:center;font-size:14px;pointer-events:none}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #mort{position:fixed;left:12px;right:12px;top:40%;background:rgba(28,34,104,.95);border:2px solid #fff;border-radius:20px;padding:16px;text-align:center;font-weight:800;display:none;z-index:4}
 </style>
 </head>
 <body>
-<main>
-  <div class="haut"><a class="second" style="flex:none;padding:10px 16px" href="/">← Retour au site</a><button id="installer" class="principal" style="flex:none;padding:10px 16px" hidden>Installer l’appli</button></div>
+<canvas id="scene"></canvas>
 
-  <div class="carte">
-    <div id="scene" aria-label="Ta mascotte"></div>
-    <div id="nom">…</div><div class="petit" id="age"></div><div class="petit" id="pieces"></div>
-    <div class="jauge" id="j-repas">Faim<div><span></span></div></div>
-    <div class="jauge" id="j-bain">Propreté<div><span></span></div></div>
-    <div class="rang"><button class="principal" id="b-repas">Nourrir (10)</button><button class="principal" id="b-bain">Laver (5)</button></div>
+<div id="hud">
+  <div class="haut">
+    <div class="profil pastille"><div class="ava" id="ava">🫧</div>
+      <div class="nom"><b id="nom">…</b><small id="niv">Niv. 1</small><div class="xp"><i id="xp"></i></div></div></div>
+    <div class="jauges">
+      <div class="jauge pastille" id="j-faim"><span class="ic">🍔</span><div style="flex:1;min-width:0"><small>Faim</small><div class="barre"><i></i></div></div></div>
+      <div class="jauge pastille" id="j-proprete"><span class="ic">💧</span><div style="flex:1;min-width:0"><small>Propreté</small><div class="barre"><i></i></div></div></div>
+      <div class="jauge pastille" id="j-sommeil"><span class="ic">🛏️</span><div style="flex:1;min-width:0"><small>Sommeil</small><div class="barre"><i></i></div></div></div>
+    </div>
+    <div class="cote">
+      <div class="pieces pastille"><span class="piece">$</span><span id="pieces">0</span><button class="rond" id="b-plus" aria-label="Boutique">+</button></div>
+      <button class="rond pastille" id="b-menu" aria-label="Réglages">⚙</button>
+    </div>
   </div>
-  <div class="carte">
-    <input id="nouveau-nom" maxlength="20" placeholder="Changer le nom de ta mascotte">
-    <div class="rang"><button class="second" id="b-nom">Renommer</button><button class="second" id="b-test">+ pièces (test)</button></div>
-  </div>
-  <div id="msg"></div>
-</main>
 
-<script src="/js/theme.js"></script>
+  <div class="dock">
+    <button class="bt b-nourrir" id="b-nourrir"><span class="em">🍗</span>Nourrir<span class="pt">!</span></button>
+    <button class="bt b-nettoyer" id="b-nettoyer"><span class="em">🧹</span>Nettoyer</button>
+    <button class="bt b-dormir" id="b-dormir"><span class="em">🛏️</span>Dormir</button>
+    <button class="bt b-boutique" id="b-boutique"><span class="em">🛒</span>Boutique</button>
+    <button class="bt b-vetements" id="b-vetements"><span class="em">👕</span>Vêtements</button>
+    <button class="bt b-succes" id="b-succes"><span class="em">🏆</span>Succès</button>
+    <button class="bt b-quetes" id="b-quetes"><span class="em">📅</span>Quêtes</button>
+    <button class="bt jouer" id="b-jouer"><span class="em">▶</span>Jouer</button>
+  </div>
+</div>
+
+<div id="mort"><div style="font-size:42px">🕊️</div><div id="mort-txt">Ta mascotte est partie…</div><div style="font-weight:600;font-size:13px;margin-top:6px;opacity:.9">Une nouvelle mascotte sera bientôt disponible.</div></div>
+<div id="fen"><div class="feuille" id="feuille"></div></div>
+<div id="toast"></div>
+
 <script src="/js/pwa.js"></script>
 <script>window.BSA_OBLIGATOIRE = true; window.BULLO_SEUL_FORMULAIRE = true;</script>
 <script type="module" src="/mascotte3d/mascotte3d.js"></script>
 <script type="module" src="/js/auth/auth-form.js"></script>
 <script type="module">
   import { supabase } from '/js/config/supabase.js';
+  import { creerScene } from './jeu3d.js';
+
   const $ = id => document.getElementById(id);
-  const msg = t => { $('msg').textContent = t || ''; };
-  const jauge = (id, h) => { const p = Math.max(0, Math.round(100 - h / 72 * 100)); $(id).classList.toggle('bas', p < 35); $(id).querySelector('span').style.width = p + '%'; };
+  let etat = null, jeu = null, occupe = false, ART = {};
+  const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 2600); };
 
-  async function charger() {
-    const { data: e, error } = await supabase.rpc('mon_etat');
-    if (error) return msg(error.message);
-    $('nom').textContent = e.nom;
-    $('age').textContent = Math.floor(e.age_jours / 30) + ' mois (' + e.age_jours + ' jours)';
-    $('pieces').textContent = e.pieces + ' pièces';
-    jauge('j-repas', e.heures_repas); jauge('j-bain', e.heures_bain);
-    if (window.BulloForm) BulloForm.mort(!e.vivante);
-    ['b-repas', 'b-bain', 'b-nom'].forEach(id => { $(id).disabled = !e.vivante; });
-    if (!e.vivante) msg('Ta mascotte est partie… (une nouvelle mascotte sera bientôt disponible)');
+  /* ---------- affichage ---------- */
+  function hud(e) {
+    etat = e;
+    $('nom').textContent = e.nom; $('niv').textContent = 'Niv. ' + e.niveau; $('xp').style.width = e.xp_pct + '%';
+    $('pieces').textContent = e.pieces;
+    [['faim', e.faim], ['proprete', e.proprete], ['sommeil', e.sommeil]].forEach(([k, v]) => {
+      const j = $('j-' + k); j.querySelector('i').style.width = Math.max(4, v) + '%'; j.classList.toggle('bas', v < 30);
+    });
+    const frigo = e.inventaire.some(i => ART[i.code] && ART[i.code].type === 'nourriture');
+    $('b-nourrir').classList.toggle('alerte', !frigo || e.faim < 40);
+    $('mort').style.display = e.vivante ? 'none' : 'block';
+    document.body.classList.toggle('mort', !e.vivante);
   }
-  async function agir(p, ok, fete) { msg(''); const { error } = await p; msg(error ? error.message : ok || ''); if (!error && fete && window.BulloForm) BulloForm.content(); charger(); }
-  $('b-repas').onclick = () => agir(supabase.rpc('soigner', { p_action: 'repas' }), '', true);
-  $('b-bain').onclick = () => agir(supabase.rpc('soigner', { p_action: 'bain' }), '', true);
-  $('b-nom').onclick = () => agir(supabase.rpc('renommer', { p_nom: $('nouveau-nom').value }));
-  $('b-test').onclick = () => agir(supabase.rpc('gagner', { p_source: 'test', p_ref: String(Date.now()) }), '+5 pièces');
+  const bloque = on => { occupe = on; $('hud').classList.toggle('occupe', on); };
+  async function faire(appel, animer) {                       // 1) le serveur valide  2) l'animation joue  3) les jauges montent
+    if (occupe) return;
+    if (etat && !etat.vivante) return toast('Ta mascotte n’est plus là…');
+    bloque(true); fermer();
+    const { data, error } = await appel();
+    if (error) { toast(error.message); bloque(false); return; }
+    try { await animer(); } catch (_) {}
+    hud(data); jeu.maj(data); bloque(false);
+  }
 
-  // installation de l'appli
-  const bi = $('installer');
-  const majInstall = () => { if (BSInstall.dejaInstallee()) return; if (BSInstall.possible() || BSInstall.ios()) bi.hidden = false; };
-  addEventListener('bsc-installable', majInstall); majInstall();
-  bi.onclick = async () => { if (BSInstall.possible()) { if (await BSInstall.installer()) bi.hidden = true; } else msg('Sur iPhone : appuie sur Partager, puis « Sur l’écran d’accueil ».'); };
+  /* ---------- fenêtres ---------- */
+  const fen = $('fen'), feuille = $('feuille');
+  const fermer = () => fen.classList.remove('on');
+  fen.addEventListener('click', e => { if (e.target === fen) fermer(); });
+  function ouvrir(titre, corps) {
+    feuille.innerHTML = `<h2><span></span><button type="button" aria-label="Fermer">×</button></h2>`;
+    feuille.querySelector('h2 span').textContent = titre; feuille.querySelector('h2 button').onclick = fermer;
+    feuille.append(corps); fen.classList.add('on');
+  }
+  const el = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+  const qte = code => (etat.inventaire.find(i => i.code === code) || { qte: 0 }).qte;
 
-  const { data } = await supabase.auth.getSession();
-  if (data.session) { if (window.BulloForm) BulloForm.epingler($('scene')); charger(); }
+  function fenNourrir() {
+    const c = el('<div class="liste"></div>'); const l = c.firstChild;
+    const nourr = Object.values(ART).filter(a => a.type === 'nourriture' && qte(a.code) > 0);
+    if (!nourr.length) { c.innerHTML = '<div class="vide">Ton frigo est vide 🥲</div><button class="gros" id="v-btq">Aller à la boutique</button>'; c.querySelector('#v-btq').onclick = () => fenBoutique(); }
+    nourr.forEach(a => { const b = document.createElement('button'); b.className = 'art'; b.innerHTML = `<span class="em">${a.emoji}</span>${a.nom}<small>x${qte(a.code)} · +${a.valeur} faim</small>`;
+      b.onclick = () => faire(() => supabase.rpc('nourrir', { p_article: a.code }), () => jeu.manger(a.code)); l.append(b); });
+    ouvrir('Nourrir', c);
+  }
+  function fenBoutique(onglet = 'nourriture') {
+    const c = el('<div class="onglets"><button data-t="nourriture">🍔 Nourriture</button><button data-t="vetement">👕 Vêtements</button></div><div class="liste"></div>');
+    const l = c.querySelector('.liste');
+    const dessiner = () => {
+      c.querySelectorAll('.onglets button').forEach(b => b.classList.toggle('on', b.dataset.t === onglet)); l.innerHTML = '';
+      Object.values(ART).filter(a => a.type === onglet).forEach(a => {
+        const possede = a.type === 'vetement' && qte(a.code) > 0, b = document.createElement('button'); b.className = 'art'; b.disabled = possede;
+        b.innerHTML = `<span class="em">${a.emoji}</span>${a.nom}<small>${possede ? 'Possédé ✓' : a.prix + ' 🪙'}${a.type === 'nourriture' ? ' · en stock : ' + qte(a.code) : ''}</small>`;
+        b.onclick = async () => {
+          const { data, error } = await supabase.rpc('acheter', { p_article: a.code });
+          if (error) return toast(error.message);
+          hud(data); jeu.maj(data); jeu.pop('-' + a.prix, '#ffd84a'); toast('Acheté : ' + a.nom); dessiner();
+        }; l.append(b);
+      });
+    };
+    c.querySelectorAll('.onglets button').forEach(b => b.onclick = () => { onglet = b.dataset.t; dessiner(); });
+    dessiner(); ouvrir('Boutique', c);
+  }
+  function fenVetements() {
+    const c = el('<div class="liste"></div>'); const l = c.firstChild;
+    const sans = document.createElement('button'); sans.className = 'art' + (etat.tenue ? '' : ' actif'); sans.innerHTML = '<span class="em">🚫</span>Aucun<small>retirer</small>';
+    sans.onclick = () => faire(() => supabase.rpc('equiper', { p_article: '' }), async () => jeu.porter(null)); l.append(sans);
+    const mes = Object.values(ART).filter(a => a.type === 'vetement' && qte(a.code) > 0);
+    mes.forEach(a => { const b = document.createElement('button'); b.className = 'art' + (etat.tenue === a.code ? ' actif' : ''); b.innerHTML = `<span class="em">${a.emoji}</span>${a.nom}`;
+      b.onclick = () => faire(() => supabase.rpc('equiper', { p_article: a.code }), () => jeu.habiller(a.code)); l.append(b); });
+    if (!mes.length) c.insertAdjacentHTML('beforeend', '<div class="vide">Tu n’as pas encore de vêtements.</div><button class="gros" id="v-btq">Aller à la boutique</button>');
+    const bt = c.querySelector('#v-btq'); if (bt) bt.onclick = () => fenBoutique('vetement');
+    ouvrir('Vêtements', c);
+  }
+  const fenBientot = (titre, txt) => ouvrir(titre, el(`<div class="vide">${txt}</div>`));
+  function fenMenu() {
+    const c = el('<input id="m-nom" maxlength="20" placeholder="Nom de ta mascotte"><button class="gros" id="m-ren">Renommer</button><button class="gros clair" id="m-test">+ 5 pièces (test)</button><button class="gros clair" id="m-ins" hidden>Installer l’appli</button><button class="gros clair" id="m-site">Retour au site</button><button class="gros clair" id="m-out">Se déconnecter</button>');
+    c.querySelector('#m-nom').value = etat.nom;
+    c.querySelector('#m-ren').onclick = async () => { const { error } = await supabase.rpc('renommer', { p_nom: c.querySelector('#m-nom').value }); if (error) return toast(error.message); const { data } = await supabase.rpc('mon_etat'); hud(data); jeu.maj(data); fermer(); toast('Nom enregistré'); };
+    c.querySelector('#m-test').onclick = async () => { const { error } = await supabase.rpc('gagner', { p_source: 'test', p_ref: String(Date.now()) }); if (error) return toast(error.message); const { data } = await supabase.rpc('mon_etat'); hud(data); toast('+5 pièces'); };
+    const ins = c.querySelector('#m-ins'); if (window.BSInstall && !BSInstall.dejaInstallee() && (BSInstall.possible() || BSInstall.ios())) ins.hidden = false;
+    ins.onclick = async () => { if (BSInstall.possible()) await BSInstall.installer(); else toast('iPhone : Partager, puis « Sur l’écran d’accueil »'); };
+    c.querySelector('#m-site').onclick = () => { location.href = '/'; };
+    c.querySelector('#m-out').onclick = async () => { await supabase.auth.signOut(); location.href = '/'; };
+    ouvrir('Réglages', c);
+  }
+  $('b-nourrir').onclick = fenNourrir;
+  $('b-nettoyer').onclick = () => faire(() => supabase.rpc('nettoyer'), () => jeu.nettoyer());
+  $('b-dormir').onclick = () => faire(() => supabase.rpc('dormir'), () => jeu.dormir());
+  $('b-boutique').onclick = () => fenBoutique(); $('b-plus').onclick = () => fenBoutique();
+  $('b-vetements').onclick = fenVetements; $('b-menu').onclick = fenMenu;
+  $('b-succes').onclick = () => fenBientot('Succès', '🏆 Les succès arrivent bientôt.');
+  $('b-quetes').onclick = () => fenBientot('Quêtes', '📅 Les quêtes du jour arrivent bientôt.');
+  $('b-jouer').onclick = () => fenBientot('Jouer', '▶ Le défi quotidien arrive bientôt : lis, joue au quiz et gagne des pièces.');
+
+  /* ---------- démarrage ---------- */
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) {
+    const [{ data: arts }, { data: e, error }, { data: pr }] = await Promise.all([
+      supabase.from('articles').select('*').order('prix'), supabase.rpc('mon_etat'),
+      supabase.from('profiles').select('avatar_url').eq('id', session.user.id).maybeSingle()]);
+    (arts || []).forEach(a => { ART[a.code] = a; });
+    if (error || !e) toast('Jeu indisponible : ' + (error ? error.message : 'état introuvable'));
+    else {
+      if (pr && pr.avatar_url) { const i = document.createElement('img'); i.src = pr.avatar_url; i.alt = ''; $('ava').replaceChildren(i); }
+      jeu = creerScene($('scene')); hud(e); jeu.maj(e);
+      setInterval(async () => { if (!occupe) { const { data } = await supabase.rpc('mon_etat'); if (data) { hud(data); jeu.maj(data); } } }, 60000);   // les jauges baissent en direct
+    }
+  }
 </script>
 </body>
 </html>
