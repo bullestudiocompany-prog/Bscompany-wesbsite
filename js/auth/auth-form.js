@@ -3,7 +3,7 @@
    <script type="module" src="js/auth/auth-form.js"></script>                                   */
 import { supabase } from '../config/supabase.js';
 
-const LOGO = '../../img/20260514_122143.jpg', JEU = '/jeu/';
+const LOGO = '../img/20260514_122143.jpg', JEU = '/jeu/';
 const OBLIGATOIRE = window.BSA_OBLIGATOIRE === true;   // true = fenêtre bloquante dès l’arrivée (utilisé par la page du jeu)
 
 const $ = (s, r = document) => r.querySelector(s);
