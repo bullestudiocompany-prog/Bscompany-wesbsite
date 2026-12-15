@@ -171,7 +171,7 @@ function avatarHTML(p) { return p?.avatar_url ? `<img src="${p.avatar_url}" alt=
 async function chargerProfil() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
-  const { data } = await supabase.from('profiles').select('username,display_name,avatar_url').eq('user_id', session.user.id).maybeSingle();
+  const { data } = await supabase.from('profiles').select('username,display_name,avatar_url').eq('id', session.user.id).maybeSingle();
   return (profil = data || { username: '', display_name: '' });
 }
 function monterNavbar(connecte) {
