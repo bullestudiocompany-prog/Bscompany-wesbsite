@@ -12,11 +12,11 @@ const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ================= Gestion de la langue (réservée aux connectés) ================= */
 const LANGUES = [
-  { code: 'fr', label: 'Français' },
-  { code: 'en', label: 'English' },
-  { code: 'es', label: 'Español' },
-  { code: 'kg', label: 'Kikongo (Congo-Brazzaville)' },
-  { code: 'ln', label: 'Lingala' }
+  { code: 'fr', label: 'Français', flag: '🇫🇷' },
+  { code: 'en', label: 'English', flag: '🇬🇧' },
+  { code: 'es', label: 'Español', flag: '🇪🇸' },
+  { code: 'kg', label: 'Kikongo (Congo-Brazzaville)', flag: '🇨🇬' },
+  { code: 'ln', label: 'Lingala', flag: '🇨🇬' }
 ];
 
 let estConnecte = false;
@@ -67,6 +67,13 @@ st.textContent = `
 .bsa input,.bsa select{display:block;width:100%;margin-top:5px;padding:12px 14px;border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);border-radius:var(--radius-sm,10px);font:inherit;font-size:15px;outline:none}
 .bsa input:focus,.bsa select:focus{border-color:var(--blue-600,#2F6FED)}
 .bsa-file{display:none!important}
+.bsa-lang-box{text-align:left;margin:0 0 12px}
+.bsa-lang-lbl{display:block;font-size:12px;font-weight:700;color:var(--slate-600,#4B5567);margin-bottom:6px}
+.bsa-lang-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.bsa-lang-item{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1.5px solid var(--border,#E4E9F5);background:var(--bg,#F4F7FC);color:var(--ink,#10162B);font-size:13px;font-weight:700;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease}
+.bsa-lang-item:hover{border-color:var(--blue-600,#2F6FED);background:rgba(47,111,237,.08)}
+.bsa-lang-item.on{border-color:var(--blue-600,#2F6FED);background:var(--blue-600,#2F6FED);color:#fff}
+.bsa-flag{font-size:16px;line-height:1}
 .bsa-go,.bsa-g,.bsa-sec,.bsa-danger{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none}
 .bsa-go{background:var(--blue-600,#2F6FED);color:#fff;margin-top:4px}.bsa-go:hover{background:#255ed1}
 .bsa-g,.bsa-sec{background:var(--surface,#fff);color:var(--ink,#10162B);border:1.5px solid var(--border,#E4E9F5)}
@@ -336,35 +343,46 @@ function monterNavbar(connecte) {
 }
 function ouvrirProfil() {
   if (ouverte || !estConnecte || !profil) return;
-  const optionsLangues = LANGUES.map(l => `<option value="${l.code}" ${l.code === langueActuelle ? 'selected' : ''}>${l.label}</option>`).join('');
+  let langueChoisie = langueActuelle;
+  const itemsLangues = LANGUES.map(l =>
+    `<li class="bsa-lang-item${l.code === langueChoisie ? ' on' : ''}" data-lang="${l.code}" role="button" tabindex="0"><span class="bsa-flag" aria-hidden="true">${l.flag}</span><span>${l.label}</span></li>`
+  ).join('');
+
   const el = document.createElement('div'); el.className = 'bsa'; el.style.paddingTop = '24px';
   el.innerHTML = `<div class="bsa-wrap"><div class="bsa-card"><button type="button" class="bsa-x" aria-label="Fermer">×</button>
     <button type="button" class="bsa-av bsa-big" title="Cliquer pour changer la photo" aria-label="Changer la photo">${avatarHTML(profil)}</button>
     <input class="bsa-file" type="file" accept="image/*" hidden><h2>Mon profil</h2><div class="bsa-uname">@${profil.username}</div>
     <label>Ton nom<input name="nom" maxlength="30" value=""></label>
-    <label>Langue du site et des histoires<select name="langue">${optionsLangues}</select></label>
+    <div class="bsa-lang-box"><span class="bsa-lang-lbl">Langue du site</span><ul class="bsa-lang-list">${itemsLangues}</ul></div>
     <button class="bsa-go" type="button">Enregistrer</button>
     <a class="bsa-sec" href="${JEU}" style="margin-top:10px">Jouer avec ma mascotte</a>
     <button class="bsa-sec" type="button" data-out style="margin-top:10px">Se déconnecter</button>
     <button class="bsa-danger" type="button" data-del style="margin-top:10px">Supprimer mon compte</button>
     <div class="bsa-msg"></div></div></div>`;
   document.body.appendChild(el); ouverte = el;
-  const nom = $('input[name=nom]', el), selLangue = $('select[name=langue]', el), msg = $('.bsa-msg', el), av = $('.bsa-big', el), file = $('.bsa-file', el);
+  const nom = $('input[name=nom]', el), msg = $('.bsa-msg', el), av = $('.bsa-big', el), file = $('.bsa-file', el);
   nom.value = profil.display_name || '';
   const fermer = () => { el.remove(); ouverte = null; };
   $('.bsa-x', el).onclick = fermer; el.addEventListener('click', e => { if (e.target === el) fermer(); });
 
-  selLangue.onchange = async () => {
+  const choisirLangue = async code => {
     if (!estConnecte) { appliquerLangue('fr'); return; }
-    appliquerLangue(selLangue.value);
+    langueChoisie = code;
+    el.querySelectorAll('.bsa-lang-item').forEach(li => li.classList.toggle('on', li.dataset.lang === code));
+    appliquerLangue(code);
     const { data: { session } } = await supabase.auth.getSession();
     if (session) {
-      await supabase.from('profiles').update({ langue: selLangue.value }).eq('id', session.user.id);
-      profil.langue = selLangue.value;
+      await supabase.from('profiles').update({ langue: code }).eq('id', session.user.id);
+      profil.langue = code;
     }
     msg.classList.add('info');
-    msg.textContent = 'Langue du site et des histoires mise à jour.';
+    msg.textContent = 'Langue du site mise à jour.';
   };
+
+  el.querySelectorAll('.bsa-lang-item').forEach(li => {
+    li.onclick = () => choisirLangue(li.dataset.lang);
+    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisirLangue(li.dataset.lang); } };
+  });
 
   av.onclick = () => file.click();
   let nouvelAvatar = null;
@@ -385,7 +403,7 @@ function ouvrirProfil() {
   };
 
   $('.bsa-go', el).onclick = async () => {
-    if (estConnecte) appliquerLangue(selLangue.value);
+    if (estConnecte) appliquerLangue(langueChoisie);
     const { error } = await supabase.rpc('maj_profil', { p_nom: nom.value, p_avatar: nouvelAvatar });
     if (error) { msg.classList.remove('info'); msg.textContent = 'Impossible d’enregistrer.'; return; }
     await chargerProfil(); monterNavbar(true); fermer();
