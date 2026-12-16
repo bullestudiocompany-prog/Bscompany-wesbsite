@@ -5,7 +5,7 @@ export function obtenirOuCreerUserId() {
   try {
     let uid = localStorage.getItem(USER_ID_KEY);
     if (!uid) {
-      uid = 'u_' + Math.random().toString(36).slice(2, 10);
+      uid = 'invite';
       localStorage.setItem(USER_ID_KEY, uid);
     }
     return uid;
@@ -16,7 +16,7 @@ export function obtenirOuCreerUserId() {
 
 export function definirUserIdActif(nouvelId) {
   const propre = String(nouvelId || '').trim();
-  if (!propre) return obtenirOuCreerUserId();
+  if (!propre) return deconnecterUtilisateur();
   try {
     localStorage.setItem(USER_ID_KEY, propre);
   } catch (_) {}
@@ -25,6 +25,18 @@ export function definirUserIdActif(nouvelId) {
     detail: { userId: propre, tenue: lireTenueUtilisateur(propre) }
   }));
   return propre;
+}
+
+export function deconnecterUtilisateur() {
+  try {
+    localStorage.setItem(USER_ID_KEY, 'invite');
+  } catch (_) {}
+  const tenueInvite = lireTenueUtilisateur('invite');
+  window.dispatchEvent(new CustomEvent('bsa-user-change', { detail: { userId: 'invite' } }));
+  window.dispatchEvent(new CustomEvent('bsa-tenue', {
+    detail: { userId: 'invite', tenue: tenueInvite }
+  }));
+  return 'invite';
 }
 
 export function cleTenueUtilisateur(uid = obtenirOuCreerUserId()) {
