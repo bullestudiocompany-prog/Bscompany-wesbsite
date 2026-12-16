@@ -127,9 +127,11 @@ function main() {
   glasses.add(bridge); glasses.visible = false; bodyG.add(glasses);
 
   function appliquerTenueCode(code) {
-    const t = code || null;
-    hat.visible = t === 'chapeau';
-    glasses.visible = t === 'lunettes';
+    const t = String(code || '').toLowerCase().trim();
+    const estChapeau = /chapeau|hat|casquette|bonnet|cap/.test(t);
+    const estLunettes = /lunette|glasses|sunglasses/.test(t);
+    hat.visible = estChapeau;
+    glasses.visible = estLunettes;
   }
   function lireTenueStockee() {
     try { return localStorage.getItem(TENUE_KEY) || null; } catch (_) { return null; }
@@ -499,4 +501,4 @@ function main() {
   if (!window.BULLO_SEUL_FORMULAIRE) setTimeout(life, 1200);
 }
 
-try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); } 
+try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); }
