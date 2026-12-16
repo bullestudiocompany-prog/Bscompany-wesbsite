@@ -1,42 +1,54 @@
-const USER_ID_KEY = 'bsa-user-id';
+/* Gestion de l'identifiant utilisateur et de la tenue 3D par utilisateur
+   dans localStorage ('invite' par défaut ou identifiant de compte actif).
+   Ne touche pas à Supabase et laisse le catalogue de la boutique commun. */
+
+import { normaliserTenue } from './tenues.js';
+import { lireJaugesUtilisateur, lireProgressionUtilisateur } from './jauges-utilisateur.js';
+
+export const CLE_USER_ID = 'bsa-user-id';
 const TENUE_PREFIX = 'bsa-tenue';
 
 export function obtenirOuCreerUserId() {
   try {
-    let uid = localStorage.getItem(USER_ID_KEY);
-    if (!uid) {
-      uid = 'invite';
-      localStorage.setItem(USER_ID_KEY, uid);
+    const existant = localStorage.getItem(CLE_USER_ID);
+    if (existant && existant.trim()) {
+      return existant.trim();
     }
-    return uid;
+    localStorage.setItem(CLE_USER_ID, 'invite');
+    return 'invite';
   } catch (_) {
     return 'invite';
   }
 }
 
 export function definirUserIdActif(nouvelId) {
-  const propre = String(nouvelId || '').trim();
-  if (!propre) return deconnecterUtilisateur();
+  const propre = (nouvelId && String(nouvelId).trim()) ? String(nouvelId).trim() : 'invite';
   try {
-    localStorage.setItem(USER_ID_KEY, propre);
+    localStorage.setItem(CLE_USER_ID, propre);
   } catch (_) {}
-  window.dispatchEvent(new CustomEvent('bsa-user-change', { detail: { userId: propre } }));
-  window.dispatchEvent(new CustomEvent('bsa-tenue', {
-    detail: { userId: propre, tenue: lireTenueUtilisateur(propre) }
+
+  const tenue = lireTenueUtilisateur(propre);
+  const jauges = lireJaugesUtilisateur(propre);
+  const progression = lireProgressionUtilisateur(propre);
+
+  window.dispatchEvent(new CustomEvent('bsa-user-change', {
+    detail: { userId: propre, tenue, jauges, progression }
   }));
+  window.dispatchEvent(new CustomEvent('bsa-tenue', {
+    detail: { userId: propre, tenue }
+  }));
+  window.dispatchEvent(new CustomEvent('bsa-jauges', {
+    detail: { userId: propre, jauges }
+  }));
+  window.dispatchEvent(new CustomEvent('bsa-progression', {
+    detail: { userId: propre, progression }
+  }));
+
   return propre;
 }
 
 export function deconnecterUtilisateur() {
-  try {
-    localStorage.setItem(USER_ID_KEY, 'invite');
-  } catch (_) {}
-  const tenueInvite = lireTenueUtilisateur('invite');
-  window.dispatchEvent(new CustomEvent('bsa-user-change', { detail: { userId: 'invite' } }));
-  window.dispatchEvent(new CustomEvent('bsa-tenue', {
-    detail: { userId: 'invite', tenue: tenueInvite }
-  }));
-  return 'invite';
+  return definirUserIdActif('invite');
 }
 
 export function cleTenueUtilisateur(uid = obtenirOuCreerUserId()) {
@@ -45,17 +57,22 @@ export function cleTenueUtilisateur(uid = obtenirOuCreerUserId()) {
 
 export function lireTenueUtilisateur(uid = obtenirOuCreerUserId()) {
   try {
-    return localStorage.getItem(cleTenueUtilisateur(uid)) || null;
+    const brut = localStorage.getItem(cleTenueUtilisateur(uid));
+    return normaliserTenue(brut || 'aucune');
   } catch (_) {
-    return null;
+    return 'aucune';
   }
 }
 
 export function sauverTenueUtilisateur(tenue, uid = obtenirOuCreerUserId()) {
-  const cle = cleTenueUtilisateur(uid);
+  const propre = normaliserTenue(tenue || 'aucune');
   try {
-    if (tenue) localStorage.setItem(cle, tenue);
-    else localStorage.removeItem(cle);
+    localStorage.setItem(cleTenueUtilisateur(uid), propre);
   } catch (_) {}
-  window.dispatchEvent(new CustomEvent('bsa-tenue', { detail: { userId: uid, tenue } }));
+
+  window.dispatchEvent(new CustomEvent('bsa-tenue', {
+    detail: { userId: uid, tenue: propre }
+  }));
+
+  return propre;
 }
