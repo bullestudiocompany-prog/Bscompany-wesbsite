@@ -44,7 +44,8 @@ function main() {
   // rendu « dessin » : 3 teintes plates + contour noir qui « tremble » légèrement comme un trait à la main
   const ramp = new THREE.DataTexture(new Uint8Array([140, 255]), 2, 1, THREE.RedFormat);
   ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
-  const skin = new THREE.MeshToonMaterial({ color: 0x7ccdf0, gradientMap: ramp });
+  const toon = c => new THREE.MeshToonMaterial({ color: c, gradientMap: ramp });
+  const skin = toon(0x7ccdf0);
   const ink = new THREE.MeshBasicMaterial({ color: 0x151515, side: THREE.BackSide });
   const hulls = [];
   const part = (geo, mat = skin, k = 1.065) => {
@@ -111,27 +112,58 @@ function main() {
     p.tex.needsUpdate = true;
   }
 
-  /* ---------- Accessoires & synchronisation avec le jeu ---------- */
+  /* ---------- Accessoires identiques au salon du jeu & synchro locale ---------- */
   const fp = (az, e) => new THREE.Vector3(1.1 * Math.sin(az) * Math.cos(e), 0.95 * Math.sin(e), Math.cos(az) * Math.cos(e));
-  const dark = new THREE.MeshToonMaterial({ color: 0x6a45a0, gradientMap: ramp });
-  const hat = new THREE.Group(), h1 = part(new THREE.CylinderGeometry(0.42, 0.46, 0.55, 24), dark, 1.06); h1.position.y = 0.3;
-  hat.add(h1, part(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 32), dark, 1.1));
-  hat.position.set(0, 0.88, 0); hat.rotation.z = -0.12; hat.visible = false; bodyG.add(hat);
-  const gm = new THREE.MeshBasicMaterial({ color: 0x151515 }), glasses = new THREE.Group();
-  const ga = fp(-0.30, 0.2), gb = fp(0.42, 0.2);
-  [[-0.30, ga], [0.42, gb]].forEach(([az, p]) => {
-    const r = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 12, 32), gm); r.position.set(p.x, p.y, p.z + 0.04); r.rotation.y = az; glasses.add(r);
-  });
-  const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.05, ga.distanceTo(gb) - 0.4), 8), gm);
-  bridge.rotation.z = PI / 2; bridge.position.copy(ga).add(gb).multiplyScalar(0.5); bridge.position.z += 0.04;
-  glasses.add(bridge); glasses.visible = false; bodyG.add(glasses);
+  const noir = new THREE.MeshBasicMaterial({ color: 0x151515 });
+  const hab = {};
+  try {
+    const g = new THREE.Group(), ga = fp(-0.30, 0.2), gb = fp(0.42, 0.2);
+    [[-0.30, ga], [0.42, gb]].forEach(([az, p]) => {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 12, 32), noir);
+      r.position.set(p.x, p.y, p.z + 0.04); r.rotation.y = az; g.add(r);
+    });
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.05, ga.distanceTo(gb) - 0.4), 8), noir);
+    br.rotation.z = PI / 2; br.position.copy(ga).add(gb).multiplyScalar(0.5); br.position.z += 0.04; g.add(br); hab.lunettes = g;
+  } catch (e) { console.error('Accessoire lunettes', e); }
+  try {
+    const g = new THREE.Group(), m = toon(0x6a45a0), a = part(new THREE.CylinderGeometry(0.42, 0.46, 0.55, 24), m, 1.06), b = part(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 32), m, 1.1);
+    a.position.y = 0.3; g.add(a, b); g.position.set(0, 0.88, 0); g.rotation.z = -0.12; hab.chapeau = g;
+  } catch (e) { console.error('Accessoire chapeau', e); }
+  try {
+    const g = new THREE.Group(), m = toon(0xe5484d), a = part(new THREE.SphereGeometry(0.62, 24, 12, 0, PI * 2, 0, PI / 2), m, 1.06), b = part(new THREE.CylinderGeometry(0.62, 0.62, 0.07, 24, 1, false, -PI / 2, PI), m, 1.08);
+    b.position.set(0, 0.02, 0.55); b.scale.set(1, 1, 0.9); g.add(a, b); g.position.set(0, 0.8, 0.05); g.rotation.x = 0.12; hab.casquette = g;
+  } catch (e) { console.error('Accessoire casquette', e); }
+  try {
+    const g = new THREE.Group(), m = toon(0xe5484d), c = part(new THREE.SphereGeometry(0.14, 12, 10), m, 1.1), l = part(new THREE.ConeGeometry(0.26, 0.4, 16), m, 1.1), r = part(new THREE.ConeGeometry(0.26, 0.4, 16), m, 1.1);
+    l.rotation.z = PI / 2; l.position.x = -0.26; r.rotation.z = -PI / 2; r.position.x = 0.26; g.add(c, l, r); g.position.set(0, -0.5, 1.02); hab.noeud = g;
+  } catch (e) { console.error('Accessoire noeud', e); }
+  try {
+    const g = new THREE.Group(), m = toon(0xf08a2c), t = part(new THREE.TorusGeometry(0.98, 0.17, 12, 36), m, 1.07), d = part(new THREE.BoxGeometry(0.3, 0.8, 0.14), m, 1.07);
+    t.rotation.x = PI / 2; t.position.y = -0.5; d.position.set(0.45, -0.95, 0.95); d.rotation.z = 0.15; g.add(t, d); hab.echarpe = g;
+  } catch (e) { console.error('Accessoire echarpe', e); }
+  try {
+    const g = new THREE.Group(), m = toon(0xffc72c), t = part(new THREE.CylinderGeometry(0.5, 0.55, 0.22, 20, 1, true), m, 1.08); g.add(t);
+    for (let i = 0; i < 5; i++) { const c = part(new THREE.ConeGeometry(0.11, 0.32, 8), m, 1.1), a = i / 5 * PI * 2; c.position.set(Math.sin(a) * 0.5, 0.27, Math.cos(a) * 0.5); g.add(c); }
+    g.position.set(0, 0.93, 0); hab.couronne = g;
+  } catch (e) { console.error('Accessoire couronne', e); }
+  Object.values(hab).forEach(g => { g.visible = false; bodyG.add(g); });
 
+  let tenueActuelle = null;
+  function normaliserTenue(code) {
+    if (!code) return null;
+    const raw = String(code).toLowerCase().trim();
+    if (hab[raw]) return raw;
+    if (/noeud|bow|papillon/.test(raw)) return hab.noeud ? 'noeud' : null;
+    if (/chapeau|hat|haut/.test(raw)) return hab.chapeau ? 'chapeau' : null;
+    if (/casquette|bonnet|cap/.test(raw)) return hab.casquette ? 'casquette' : null;
+    if (/lunette|glasses|sunglasses/.test(raw)) return hab.lunettes ? 'lunettes' : null;
+    if (/echarpe|scarf/.test(raw)) return hab.echarpe ? 'echarpe' : null;
+    if (/couronne|crown/.test(raw)) return hab.couronne ? 'couronne' : null;
+    return null;
+  }
   function appliquerTenueCode(code) {
-    const t = String(code || '').toLowerCase().trim();
-    const estChapeau = /chapeau|hat|casquette|bonnet|cap/.test(t);
-    const estLunettes = /lunette|glasses|sunglasses/.test(t);
-    hat.visible = estChapeau;
-    glasses.visible = estLunettes;
+    tenueActuelle = normaliserTenue(code);
+    Object.entries(hab).forEach(([k, g]) => { g.visible = k === tenueActuelle; });
   }
   function lireTenueStockee() {
     try { return localStorage.getItem(TENUE_KEY) || null; } catch (_) { return null; }
@@ -144,7 +176,12 @@ function main() {
     wear: o => {
       if (!o) return appliquerTenueCode(null);
       if (typeof o.tenue !== 'undefined') appliquerTenueCode(o.tenue);
-      else { hat.visible = !!o.hat; glasses.visible = !!o.glasses; }
+      else {
+        appliquerTenueCode(null);
+        if (o.hat && hab.chapeau) hab.chapeau.visible = true;
+        if (o.glasses && hab.lunettes) hab.lunettes.visible = true;
+        if (o.noeud && hab.noeud) hab.noeud.visible = true;
+      }
     },
     resync: resyncTenue
   };
