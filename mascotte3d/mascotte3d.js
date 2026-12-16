@@ -499,4 +499,4 @@ function main() {
   if (!window.BULLO_SEUL_FORMULAIRE) setTimeout(life, 1200);
 }
 
-try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); }
+try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); } 
