@@ -2,6 +2,11 @@
    À ajouter dans chaque page publique, juste avant </body> :
    <script type="module" src="js/auth/auth-form.js"></script>                                   */
 import { supabase } from '../config/supabase.js';
+import { deconnecterUtilisateur } from './mascotte3d/utilisateur-tenue.js';
+
+// À appeler au clic sur "Se déconnecter" ou dans ta fonction de logout :
+deconnecterUtilisateur();
+
 
 const LOGO = '../img/20260514_122143.jpg', JEU = '/jeu/';
 const OBLIGATOIRE = window.BSA_OBLIGATOIRE === true;   // true = fenêtre bloquante dès l’arrivée (utilisé par la page du jeu)
