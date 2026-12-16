@@ -144,19 +144,29 @@
 
 <script src="/js/pwa.js"></script>
 <script>window.BSA_OBLIGATOIRE = true; window.BULLO_SEUL_FORMULAIRE = true;</script>
-<script type="module" src="/mascotte3d/mascotte3d.js"></script>
 <script type="module" src="/js/auth/auth-form.js"></script>
 <script type="module">
   import { supabase } from '/js/config/supabase.js';
 
   const $ = id => document.getElementById(id);
+  const TENUE_KEY = 'bsa-tenue';
   let etat = null, jeu = null, occupe = false, ART = {};
   const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 2600); };
   const erreur = (titre, detail) => { const e = $('err'); e.innerHTML = '<div class="grand">⚠️</div>'; const b = document.createElement('b'); b.textContent = titre; const d = document.createElement('div'); d.style.cssText = 'font-weight:600;font-size:13px;margin-top:6px;opacity:.9;word-break:break-word'; d.textContent = detail || ''; e.append(b, d); e.style.display = 'block'; $('charge').style.display = 'none'; };
 
+  function syncTenue(code) {
+    const val = code || null;
+    try {
+      if (val) localStorage.setItem(TENUE_KEY, val);
+      else localStorage.removeItem(TENUE_KEY);
+    } catch (_) {}
+    window.dispatchEvent(new CustomEvent('bsa-tenue', { detail: { tenue: val } }));
+  }
+
   /* ---------- affichage ---------- */
   function hud(e) {
     etat = e;
+    syncTenue(e.tenue);
     $('nom').textContent = e.nom; $('niv').textContent = 'Niv. ' + e.niveau; $('xp').style.width = e.xp_pct + '%'; $('pieces').textContent = e.pieces;
     [['faim', e.faim], ['proprete', e.proprete], ['sommeil', e.sommeil]].forEach(([k, v]) => { const j = $('s-' + k); j.querySelector('i').style.width = Math.max(5, v) + '%'; j.classList.toggle('bas', v < 30); });
     const frigo = e.inventaire.some(i => ART[i.code] && ART[i.code].type === 'nourriture');
@@ -214,9 +224,9 @@
   function fenVetements() {
     const c = el('<div class="liste"></div>'), l = c.firstChild;
     const sans = carte({ emoji: '🚫', nom: 'Aucun' }, 'tout retirer'); sans.className += etat.tenue ? '' : ' actif';
-    sans.onclick = () => faire(() => supabase.rpc('equiper', { p_article: '' }), async () => jeu.porter(null)); l.append(sans);
+    sans.onclick = () => faire(() => supabase.rpc('equiper', { p_article: '' }), async () => { syncTenue(null); await jeu.porter(null); }); l.append(sans);
     const mes = Object.values(ART).filter(a => a.type === 'vetement' && qte(a.code) > 0);
-    mes.forEach(a => { const b = carte(a, etat.tenue === a.code ? 'porté ✓' : ''); if (etat.tenue === a.code) b.className += ' actif'; b.onclick = () => faire(() => supabase.rpc('equiper', { p_article: a.code }), () => jeu.habiller(a.code)); l.append(b); });
+    mes.forEach(a => { const b = carte(a, etat.tenue === a.code ? 'porté ✓' : ''); if (etat.tenue === a.code) b.className += ' actif'; b.onclick = () => faire(() => supabase.rpc('equiper', { p_article: a.code }), () => { syncTenue(a.code); return jeu.habiller(a.code); }); l.append(b); });
     if (!mes.length) c.insertAdjacentHTML('beforeend', '<div class="vide">Tu n’as pas encore de vêtements.</div><button class="gros" id="v-btq">Aller à la boutique</button>');
     const bt = c.querySelector('#v-btq'); if (bt) bt.onclick = () => fenBoutique('vetement');
     ouvrir('Vêtements', c);
