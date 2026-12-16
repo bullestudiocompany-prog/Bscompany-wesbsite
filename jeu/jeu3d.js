@@ -2,12 +2,17 @@
    Utilisé par jeu/index.html :  const jeu = creerScene(canvas)  */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { creerLibrairieTenues } from '../mascotte3d/tenues.js';
+import {
+  obtenirOuCreerUserId,
+  cleTenueUtilisateur,
+  lireTenueUtilisateur,
+  sauverTenueUtilisateur
+} from '../mascotte3d/utilisateur-tenue.js';
 
 const PI = Math.PI, rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 const rebond = u => { const c = 1.70158; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
 const attendre = ms => new Promise(r => setTimeout(r, ms));
-const TENUE_KEY = 'bsa-tenue';
 
 export function creerScene(canvas) {
   const R = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -139,33 +144,39 @@ export function creerScene(canvas) {
     p.tex.needsUpdate = true;
   }
 
-  /* --- accessoires & tenues (connectés à la librairie commune tenues.js) --- */
+  /* --- accessoires & tenues propres à l'utilisateur (via tenues.js & utilisateur-tenue.js) --- */
   const { appliquer: appliquerLibrairieTenue } = creerLibrairieTenues(bodyG, part, toon);
   let tenue = null;
-  function porter(code, sauvegarder = true) {
+
+  function porter(code, sauvegarder = true, uid = obtenirOuCreerUserId()) {
     tenue = appliquerLibrairieTenue(code);
     if (sauvegarder) {
-      try {
-        if (tenue) localStorage.setItem(TENUE_KEY, tenue);
-        else localStorage.removeItem(TENUE_KEY);
-      } catch (_) {}
-      window.dispatchEvent(new CustomEvent('bsa-tenue', { detail: { tenue } }));
+      sauverTenueUtilisateur(tenue, uid);
     }
   }
 
-  try {
-    const saved = localStorage.getItem(TENUE_KEY);
-    if (saved) porter(saved, false);
-  } catch (_) {}
+  function chargerTenueUtilisateur(uid = obtenirOuCreerUserId()) {
+    porter(lireTenueUtilisateur(uid), false, uid);
+  }
+
+  chargerTenueUtilisateur();
 
   window.addEventListener('bsa-tenue', e => {
+    const uid = obtenirOuCreerUserId();
+    if (e.detail?.userId && e.detail.userId !== uid) return;
     const next = e.detail?.tenue || null;
-    if (next !== tenue) porter(next, false);
+    if (next !== tenue) porter(next, false, uid);
   });
+
+  window.addEventListener('bsa-user-change', e => {
+    chargerTenueUtilisateur(e.detail?.userId || obtenirOuCreerUserId());
+  });
+
   window.addEventListener('storage', e => {
-    if (e.key === TENUE_KEY) {
+    const uid = obtenirOuCreerUserId();
+    if (e.key === cleTenueUtilisateur(uid)) {
       const next = e.newValue || null;
-      if (next !== tenue) porter(next, false);
+      if (next !== tenue) porter(next, false, uid);
     }
   });
 
