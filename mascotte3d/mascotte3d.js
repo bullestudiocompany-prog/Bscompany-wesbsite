@@ -4,6 +4,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const CW = 260, CH = 210, BOTTOM = '4vh', UPP = 0.026;      // petite zone, collée en bas à gauche
 const MSG = "L'application de jeu est en cours de création. Reviens bientôt !";
+const TENUE_KEY = 'bsa-tenue';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
@@ -110,7 +111,7 @@ function main() {
     p.tex.needsUpdate = true;
   }
 
-  /* ---------- Accessoires de test ---------- */
+  /* ---------- Accessoires & synchronisation avec le jeu ---------- */
   const fp = (az, e) => new THREE.Vector3(1.1 * Math.sin(az) * Math.cos(e), 0.95 * Math.sin(e), Math.cos(az) * Math.cos(e));
   const dark = new THREE.MeshToonMaterial({ color: 0x6a45a0, gradientMap: ramp });
   const hat = new THREE.Group(), h1 = part(new THREE.CylinderGeometry(0.42, 0.46, 0.55, 24), dark, 1.06); h1.position.y = 0.3;
@@ -124,7 +125,40 @@ function main() {
   const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.05, ga.distanceTo(gb) - 0.4), 8), gm);
   bridge.rotation.z = PI / 2; bridge.position.copy(ga).add(gb).multiplyScalar(0.5); bridge.position.z += 0.04;
   glasses.add(bridge); glasses.visible = false; bodyG.add(glasses);
-  window.Mascotte = { wear: o => { hat.visible = !!o.hat; glasses.visible = !!o.glasses; } };
+
+  function appliquerTenueCode(code) {
+    const t = code || null;
+    hat.visible = t === 'chapeau';
+    glasses.visible = t === 'lunettes';
+  }
+  function lireTenueStockee() {
+    try { return localStorage.getItem(TENUE_KEY) || null; } catch (_) { return null; }
+  }
+  function resyncTenue() {
+    appliquerTenueCode(lireTenueStockee());
+  }
+
+  window.Mascotte = {
+    wear: o => {
+      if (!o) return appliquerTenueCode(null);
+      if (typeof o.tenue !== 'undefined') appliquerTenueCode(o.tenue);
+      else { hat.visible = !!o.hat; glasses.visible = !!o.glasses; }
+    },
+    resync: resyncTenue
+  };
+
+  resyncTenue();
+  addEventListener('bsa-tenue', e => {
+    if (e.detail && typeof e.detail.tenue !== 'undefined') appliquerTenueCode(e.detail.tenue);
+    else resyncTenue();
+  });
+  addEventListener('storage', e => {
+    if (e.key === TENUE_KEY) appliquerTenueCode(e.newValue || null);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) resyncTenue();
+  });
+  addEventListener('pageshow', resyncTenue);
 
   /* ---------- Ressorts (rebond, élan, retour) ---------- */
   const sp = (x, k = 140, d = 11) => ({ x, v: 0, t: x, k, d });
@@ -466,4 +500,3 @@ function main() {
 }
 
 try { main(); } catch (e) { console.warn('Mascotte 3D indisponible :', e); }
-
