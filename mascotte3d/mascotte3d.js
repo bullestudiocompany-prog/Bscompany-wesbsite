@@ -2,10 +2,14 @@
    <script type="module" src="mascotte3d/mascotte3d.js"></script> */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { creerLibrairieTenues } from './tenues.js';
+import {
+  obtenirOuCreerUserId,
+  cleTenueUtilisateur,
+  lireTenueUtilisateur
+} from './utilisateur-tenue.js';
 
 const CW = 260, CH = 210, BOTTOM = '4vh', UPP = 0.026;      // petite zone, collée en bas à gauche
 const MSG = "L'application de jeu est en cours de création. Reviens bientôt !";
-const TENUE_KEY = 'bsa-tenue';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
@@ -113,14 +117,11 @@ function main() {
     p.tex.needsUpdate = true;
   }
 
-  /* ---------- Accessoires connectés à tenues.js & synchro locale ---------- */
+  /* ---------- Accessoires propres à l'utilisateur (via tenues.js & utilisateur-tenue.js) ---------- */
   const { accessoires: hab, appliquer: appliquerTenueCode } = creerLibrairieTenues(bodyG, part, toon);
 
-  function lireTenueStockee() {
-    try { return localStorage.getItem(TENUE_KEY) || null; } catch (_) { return null; }
-  }
-  function resyncTenue() {
-    appliquerTenueCode(lireTenueStockee());
+  function resyncTenue(uid = obtenirOuCreerUserId()) {
+    appliquerTenueCode(lireTenueUtilisateur(uid));
   }
 
   window.Mascotte = {
@@ -137,18 +138,37 @@ function main() {
     resync: resyncTenue
   };
 
-  resyncTenue();
+  let userActuel = obtenirOuCreerUserId();
+  resyncTenue(userActuel);
+
   addEventListener('bsa-tenue', e => {
+    const uid = obtenirOuCreerUserId();
+    if (e.detail?.userId && e.detail.userId !== uid) return;
     if (e.detail && typeof e.detail.tenue !== 'undefined') appliquerTenueCode(e.detail.tenue);
-    else resyncTenue();
+    else resyncTenue(uid);
   });
+
+  addEventListener('bsa-user-change', e => {
+    userActuel = e.detail?.userId || obtenirOuCreerUserId();
+    resyncTenue(userActuel);
+  });
+
   addEventListener('storage', e => {
-    if (e.key === TENUE_KEY) appliquerTenueCode(e.newValue || null);
+    const uid = obtenirOuCreerUserId();
+    if (e.key === cleTenueUtilisateur(uid)) appliquerTenueCode(e.newValue || null);
   });
+
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) resyncTenue();
+    if (!document.hidden) {
+      userActuel = obtenirOuCreerUserId();
+      resyncTenue(userActuel);
+    }
   });
-  addEventListener('pageshow', resyncTenue);
+
+  addEventListener('pageshow', () => {
+    userActuel = obtenirOuCreerUserId();
+    resyncTenue(userActuel);
+  });
 
   /* ---------- Ressorts (rebond, élan, retour) ---------- */
   const sp = (x, k = 140, d = 11) => ({ x, v: 0, t: x, k, d });
@@ -225,7 +245,6 @@ function main() {
     const fs = P.face === 'normal' && T < blinkUntil ? 'blink' : P.face;
     const eKey = fs + Math.round(SP.ex.x / 0.01) + ',' + Math.round(SP.ey.x / 0.01);
     if (eKey !== keyE) { keyE = eKey; drawEyes(fs, SP.ex.x, SP.ey.x); }
-    // bouche : toujours vivante (parle, halète en marchant, s'ouvre en grand quand il rit ou a peur)
     let mt = P.face === 'happy' ? 0.7 : 0.38;
     if (P.face === 'scared' || P.yawn) mt = 1;
     else mt += P.talk * 0.3 * Math.abs(Math.sin(T * 11)) + w * (0.15 + 0.25 * Math.abs(Math.sin(ph))) + 0.08 * Math.sin(T * 1.7);
@@ -244,10 +263,9 @@ function main() {
     await anim(99, (t, dt) => { if ((x - P.x) * dir <= 0) return true; P.x += dir * speed * dt; P.ph += speed * 5.7 * dt; });
     SP.w.t = 0; await anim(0.2);
   }
-  // Il guette comme derrière une porte : d'abord les deux mains sur le bord, puis la tête est poussée dehors
   const HE1 = new THREE.Vector3(EDGE_Z + 0.12, 0.5, 1.05), HE2 = new THREE.Vector3(EDGE_Z + 0.4, -0.3, 1.05);
-  const loc = (x, y, z) => () => bodyG.localToWorld(new THREE.Vector3(x, y, z));   // point relatif au corps (main sur le front, etc.)
-  const peekStyles = [[null, HE1], [HE2, HE1], [loc(0.45, 0.64, 0.95), HE1]];       // [bras visible, bras côté bord] : jamais la même pose
+  const loc = (x, y, z) => () => bodyG.localToWorld(new THREE.Vector3(x, y, z));
+  const peekStyles = [[null, HE1], [HE2, HE1], [loc(0.45, 0.64, 0.95), HE1]];
   async function peek() {
     neutral(); const ps = peekStyles[Math.floor(Math.random() * peekStyles.length)];
     GT.sort = false; GT.U = ps[0]; GT.L = ps[1]; P.x = EDGE - 1.7; tg({ ry: 0.6, grip: 1, tuck: 1 }); await anim(0.45);
@@ -256,10 +274,10 @@ function main() {
       tg({ ry, rx, ex, ey }); await anim(d);
     }
     await anim(rand(0.6, 2), () => { tg({ ry: 0.6 + clamp(px / 400, -1, 1) * 0.3, rx: clamp(py / 400, -1, 1) * 0.2, ex: clamp(px / 400, -1, 1) * 0.07, ey: -clamp(py / 400, -1, 1) * 0.05 }); });
-    tg({ grip: 0, tuck: 0, ex: 0, ey: 0, rx: 0 }); await anim(0.25);        // plus rien ne bouge : il sort
+    tg({ grip: 0, tuck: 0, ex: 0, ey: 0, rx: 0 }); await anim(0.25);
   }
   async function lookAround() {
-    const dirs = [[-0.8, 0.05, -0.07, 0], [0.8, 0.05, 0.07, 0], [-0.4, -0.15, 0, 0.04], [0.5, -0.2, 0.05, 0.04]];   // [ry, rx, ex, ey]
+    const dirs = [[-0.8, 0.05, -0.07, 0], [0.8, 0.05, 0.07, 0], [-0.4, -0.15, 0, 0.04], [0.5, -0.2, 0.05, 0.04]];
     for (let i = 2 + Math.floor(Math.random() * 3); i > 0; i--) {
       const [ry, rx, ex, ey] = dirs[Math.floor(Math.random() * dirs.length)]; tg({ ry, rx, ex, ey }); await anim(rand(0.5, 0.9));
     }
@@ -280,20 +298,20 @@ function main() {
       await anim(3, t => { P.flip = Math.min(t / 0.65, 1) * PI * 2; return t > 0.15 && grounded(); });
       P.flip = 0; await anim(0.3);
     },
-    async cherche() {                                                // main sur le front : « il est où, le gars ? »
+    async cherche() {
       GT.sort = false; GT.U = loc(0.45, 0.64, 0.95); tg({ ry: 0.2, grip: 1, rx: -0.05, aLz: 0.4 }); await anim(0.4);
       for (const [ry, ex] of [[-0.6, -0.07], [0.7, 0.07], [-0.3, -0.05]]) { tg({ ry, ex }); await anim(rand(0.6, 0.9)); }
       P.face = 'happy'; tg({ ex: 0 }); await anim(0.3);
     },
-    async gratte() {                                                 // il se gratte la tête, perplexe
+    async gratte() {
       GT.sort = false; GT.U = () => bodyG.localToWorld(new THREE.Vector3(0.35 + Math.sin(T * 18) * 0.14, 0.95, 0.5));
       tg({ ry: 0.1, grip: 1, rz: 0.1 }); P.talk = 0.6; await anim(rand(1.4, 2.2));
     },
-    async etire() {                                                  // grand étirement avec bâillement
+    async etire() {
       P.yawn = 1; tg({ sy: 0.82 }); await anim(0.3);
       tg({ sy: 1.28, aLz: 2.9, aRz: 2.9, ry: 0 }); await anim(0.9); tg({ sy: 0.9, aLz: 0.6, aRz: 0.6 }); await anim(0.35); P.yawn = 0;
     },
-    async trebuche() {                                               // il trébuche sur rien et se rattrape
+    async trebuche() {
       tg({ ry: 0.7, aLz: 0.6, aRz: 0.6 }); SP.w.t = 1; P.spd = 1.5;
       await anim(0.45, (t, dt) => { P.x += 1.5 * dt; P.ph += 1.5 * 5.7 * dt; });
       SP.w.t = 0; tg({ rx: 0.5, aLz: 2.4, aRz: 2.4, sy: 0.9 }); P.face = 'scared'; await anim(0.3);
@@ -318,16 +336,16 @@ function main() {
     try {
       for (;;) {
         await peek();
-        if (Math.random() < 0.2) { tg({ grip: 0, tuck: 0 }); await tween(P, 'x', EDGE - 1.7, 0.4); await anim(rand(1, 2)); continue; }   // fausse sortie
-        await walkTo(EDGE + rand(1.8, 3.2), rand(1.2, 2));            // il sort : rien ne se passe
+        if (Math.random() < 0.2) { tg({ grip: 0, tuck: 0 }); await tween(P, 'x', EDGE - 1.7, 0.4); await anim(rand(1, 2)); continue; }
+        await walkTo(EDGE + rand(1.8, 3.2), rand(1.2, 2));
         neutral(); if (Math.random() < 0.75) await lookAround();
         for (let i = 1 + Math.floor(Math.random() * 3); i > 0; i--) { await G[nextGesture()](); neutral(); await anim(rand(0.4, 1.4)); }
-        await walkTo(EDGE - 1.8, rand(1.2, 2.2));                    // il retourne derrière le bord
-        if (Math.random() < 0.4) { visible = false; await sleep(rand(8000, 16000)); alive(id); visible = true; }   // parfois il disparaît un moment
+        await walkTo(EDGE - 1.8, rand(1.2, 2.2));
+        if (Math.random() < 0.4) { visible = false; await sleep(rand(8000, 16000)); alive(id); visible = true; }
       }
     } catch (e) { if (e !== 'cancel') console.error(e); }
   }
-  async function flee(popup) {                                       // surprise, demi-tour, il court et disparaît
+  async function flee(popup) {
     runId++; mode = 'flee'; cancel(); P.hang = false; P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.face = 'scared'; SP.w.t = 0;
     if (popup) lastPop = T;
     try {
@@ -337,7 +355,7 @@ function main() {
       await anim(99, (t, dt) => { P.x -= 6.5 * dt; P.ph += 6.5 * 3.4 * dt; return P.x < EDGE - 2.8; });
     } catch (e) { if (e !== 'cancel') console.error(e); return; }
     visible = false; SP.w.t = 0; mode = 'away';
-    if (popup) { if (window.BSAuth) window.BSAuth.ouvrirOuJouer(); else pop.classList.add('show'); }   // clic : inscription ou jeu
+    if (popup) { if (window.BSAuth) window.BSAuth.ouvrirOuJouer(); else pop.classList.add('show'); }
   }
   const restart = () => { if (mode === 'life' || window.BULLO_SEUL_FORMULAIRE || pop.classList.contains('show')) return; cancel(); life(); };
   pop.addEventListener('click', e => {
@@ -349,7 +367,7 @@ function main() {
     const v = new THREE.Vector3(P.x, P.jy + 0.2, 0).project(cam), r = box.getBoundingClientRect();
     return { x: r.left + (v.x + 1) / 2 * CW, y: r.top + (1 - v.y) / 2 * CH };
   }
-  addEventListener('pointerdown', e => {                             // toucher : il se retourne, court, puis la pop-up
+  addEventListener('pointerdown', e => {
     if (mode !== 'life' || !visible || pop.classList.contains('show')) return;
     const p = screenPos(); if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 65) flee(true);
   });
@@ -357,7 +375,7 @@ function main() {
     const p = screenPos(), d = Math.hypot(e.clientX - p.x, e.clientY - p.y - 20);
     px = e.clientX - p.x; py = e.clientY - p.y;
     if (e.pointerType !== 'mouse' || pop.classList.contains('show')) return;
-    if (mode === 'life' && visible && d < 90) flee(T - lastPop > 60 && !(window.BSAuth && window.BSAuth.connecte));   // inscrit : il se cache seulement      // souris près de sa tête : il se cache
+    if (mode === 'life' && visible && d < 90) flee(T - lastPop > 60 && !(window.BSAuth && window.BSAuth.connecte));
     else if (mode === 'away' && Math.hypot(e.clientX, e.clientY - (box.getBoundingClientRect().top + CH / 2)) > 300 && !scrolling) restart();
   });
 
@@ -367,7 +385,6 @@ function main() {
   function setBox(x, y) { boxX = x; boxY = y; box.style.transform = 'translate(' + x + 'px,' + (y - homeTop()) + 'px)'; }
   const tryRestart = () => scrolling ? setTimeout(tryRestart, 800) : setTimeout(() => { if (!scrolling) restart(); else tryRestart(); }, 2000);
 
-  // composant de la page auquel il peut s'accrocher : lien, bouton, titre, image… (ou tout élément marqué data-mascotte-grip)
   function pickAnchor() {
     const p = screenPos(); let best = null, bd = 520;
     document.querySelectorAll('a,button,h1,h2,h3,img,input,textarea,[data-mascotte-grip]').forEach(el => {
@@ -379,7 +396,7 @@ function main() {
     });
     return best;
   }
-  const hangBox = () => {                                            // le bord haut du composant : si il sort de l'écran, il reste collé en haut
+  const hangBox = () => {
     const r = hangEl.getBoundingClientRect();
     return { x: clamp(r.left + r.width / 2, 30, innerWidth - 30) - CW / 2, y: clamp(r.top, 8, innerHeight - 70) - 36 };
   };
@@ -390,19 +407,19 @@ function main() {
     try {
       P.dangle = 1; tg({ ry: PI, rx: 0, rz: 0, aLz: 2.6, aRz: 2.6, sy: 0.85, fy: 0.15, tuck: 0, ex: 0, ey: 0 }); await anim(0.12);
       tg({ sy: 1.12, grip: 1 });
-      await anim(0.45, t => {                                       // il bondit et attrape le composant
+      await anim(0.45, t => {
         const u = ease(Math.min(t / 0.45, 1)), T1 = hangBox();
         setBox(B0.x + (T1.x - B0.x) * u, B0.y + (T1.y - B0.y) * u - Math.sin(u * PI) * 60);
         P.x = x0 + (HANG_X - x0) * u; P.jy = y0 + (HANG_JY - y0) * u;
       });
       tg({ sy: 1 }); SP.w.t = 0.6;
-      await anim(1e9, (t, dt) => { const T1 = hangBox(); setBox(T1.x, T1.y); P.ph += 4 * dt; return release; });   // suspendu, les jambes battent
+      await anim(1e9, (t, dt) => { const T1 = hangBox(); setBox(T1.x, T1.y); P.ph += 4 * dt; return release; });
       SP.grip.t = 0; SP.w.t = 0; tg({ aLz: 2.5, aRz: 2.5 }); hangEl = null;
-      let vy = 0;                                                    // il lâche : chute jusqu'en bas de l'écran
+      let vy = 0;
       await anim(5, (t, dt) => { vy += 3000 * dt; setBox(boxX, Math.min(boxY + vy * dt, homeTop())); return boxY >= homeTop(); });
-      P.hang = false; P.dangle = 0; tg({ aLz: 0.5, aRz: 0.5 }); await anim(1, grounded); await anim(0.35);   // atterrit, sonné
+      P.hang = false; P.dangle = 0; tg({ aLz: 0.5, aRz: 0.5 }); await anim(1, grounded); await anim(0.35);
       if (boxX < 0) { P.x += boxX * UPP; setBox(0, boxY); }
-      SP.ry.x -= 2 * PI; tg({ ry: -1.3 }); await anim(0.3); SP.w.t = 1; P.spd = 8;      // puis il court se cacher
+      SP.ry.x -= 2 * PI; tg({ ry: -1.3 }); await anim(0.3); SP.w.t = 1; P.spd = 8;
       await anim(99, (t, dt) => {
         P.ph += 8 * 3.4 * dt;
         if (boxX > 0) { setBox(Math.max(0, boxX - 8 / UPP * dt), boxY); return false; }
@@ -411,10 +428,10 @@ function main() {
     } catch (e) { if (e !== 'cancel') console.error(e); return; }
     visible = false; SP.w.t = 0; mode = 'away'; tryRestart();
   }
-  async function retreat() {                                         // il sent qu'on scrolle : il court se cacher
+  async function retreat() {
     runId++; mode = 'retreat'; cancel(); P.flip = 0; P.wave = 0; P.tap = 0; P.talk = 0; P.face = 'scared'; SP.w.t = 0;
     try {
-      const v = ['run', 'hop', 'dash'][Math.floor(Math.random() * 3)];   // il se cache de différentes façons
+      const v = ['run', 'hop', 'dash'][Math.floor(Math.random() * 3)];
       tg({ ry: -1.3, rx: 0, aLz: 0.5, aRz: 0.5, grip: 0, tuck: 0, ex: 0, ey: 0, sy: v === 'dash' ? 0.7 : 1, fy: 0 }); await anim(v === 'dash' ? 0.35 : 0.25);
       if (v === 'hop') {
         P.face = 'happy';
@@ -428,7 +445,7 @@ function main() {
   }
   function onScrollStart(up) {
     if (mode !== 'life' || !visible || pop.classList.contains('show')) return;
-    const el = !up && P.x > EDGE + 1.6 ? pickAnchor() : null;              // loin du bord : il s'accroche ; près du bord : il rentre
+    const el = !up && P.x > EDGE + 1.6 ? pickAnchor() : null;
     el ? grab(el) : retreat();
   }
   let lastY = scrollY;
@@ -439,26 +456,26 @@ function main() {
   }, { passive: true });
 
   /* ---------- La mascotte dans le formulaire d'inscription et dans la page du jeu ---------- */
-  const SOL = CH / 2 + 1.55 / UPP;                                   // hauteur des pieds dans le canvas (px)
+  const SOL = CH / 2 + 1.55 / UPP;
   const sur = p => p.catch(e => { if (e !== 'cancel') throw e; });
   const poser = (cx, sol) => setBox(cx - CW / 2, sol - SOL);
-  function reprendre() {                                             // prend la main sur la mascotte (plus de vie autonome)
+  function reprendre() {
     runId++; cancel(); mode = 'form'; visible = true; hangEl = null; release = true;
     Object.assign(P, { hang: false, flip: 0, wave: 0, tap: 0, talk: 0, dangle: 0, yawn: 0, jv: 0, jy: 0, x: 0, face: 'normal' });
     SP.w.t = 0; GT.sort = false; neutral(); box.style.zIndex = 100000;
   }
   window.BulloForm = {
     poser,
-    entrer(r) {                                                      // elle arrive en courant sur le bord haut du formulaire
+    entrer(r) {
       reprendre(); poser(r.left - 100, r.top);
       return this.deplacer(r.left - 100, r.top, r.left + r.width / 2, r.top, 600, { vitesse: 5, ry: 1.1 }).then(() => tg({ ry: 0.2 }));
     },
-    epingler(el) {                                                   // page du jeu : elle vit sur cet élément
+    epingler(el) {
       reprendre(); tg({ ry: 0.2 });
       const suivre = () => { const r = el.getBoundingClientRect(); poser(r.left + r.width / 2, r.bottom - 4); requestAnimationFrame(suivre); };
       suivre();
     },
-    deplacer(x0, y0, x1, y1, ms, o = {}) {                           // course d'un point (pieds, en px écran) à un autre
+    deplacer(x0, y0, x1, y1, ms, o = {}) {
       const v = o.vitesse || 7, f = o.facil || ease;
       tg({ ry: o.ry !== undefined ? o.ry : (x1 >= x0 ? 1.1 : -1.1), aLz: 0.5, aRz: 0.5 }); SP.w.t = 1; P.spd = v;
       return sur(anim(ms / 1000, (t, dt) => {
@@ -466,7 +483,7 @@ function main() {
         poser(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p); P.ph += v * 3.4 * dt; if (o.onFrame) o.onFrame(p);
       }).then(() => { SP.w.t = 0; }));
     },
-    sauterVers(x, sol, ms) {                                         // saut en arc, bras en l'air
+    sauterVers(x, sol, ms) {
       const x0 = boxX + CW / 2, y0 = boxY + SOL;
       P.face = 'happy'; tg({ ry: 0.2, aLz: 2.2, aRz: 2.2, sy: 1.1 });
       return sur(anim(ms / 1000, t => {
@@ -474,7 +491,7 @@ function main() {
         poser(x0 + (x - x0) * u, y0 + (sol - y0) * u - Math.sin(u * PI) * 55);
       }).then(() => { SP.sy.x = 0.8; tg({ sy: 1, aLz: 0.9, aRz: 0.9 }); P.face = 'normal'; }));
     },
-    regarder(x, y) {                                                 // elle tourne la tête vers un point de l'écran
+    regarder(x, y) {
       const c = screenPos(), dx = x - c.x, dy = y - c.y;
       tg({ ry: clamp(dx / 260, -1, 1) * 0.9, rx: clamp(dy / 300, -0.3, 0.5), ex: clamp(dx / 260, -1, 1) * 0.07, ey: -clamp(dy / 300, -1, 1) * 0.04 });
     },
@@ -485,7 +502,7 @@ function main() {
     mort(oui) { if (oui === this._mort) return; this._mort = oui; if (oui) { tg({ rz: 1.3, sy: 0.9, aLz: 0.4, aRz: 0.4 }); P.face = 'blink'; } else { neutral(); tg({ ry: 0.2 }); } },
     sortir() { box.style.zIndex = ''; neutral(); SP.w.t = 0; setBox(0, homeTop()); P.x = EDGE - 2.8; visible = false; mode = 'away'; }
   };
-  addEventListener('bsa-ferme', () => setTimeout(restart, 800));   // le formulaire est fermé : il revient
+  addEventListener('bsa-ferme', () => setTimeout(restart, 800));
   if (!window.BULLO_SEUL_FORMULAIRE) setTimeout(life, 1200);
 }
 
