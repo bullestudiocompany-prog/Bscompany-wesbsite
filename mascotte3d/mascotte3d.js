@@ -503,6 +503,19 @@ function main() {
     sortir() { box.style.zIndex = ''; neutral(); SP.w.t = 0; setBox(0, homeTop()); P.x = EDGE - 2.8; visible = false; mode = 'away'; }
   };
   addEventListener('bsa-ferme', () => setTimeout(restart, 800));
+  const relancerApresDeconnexion = () => {
+    window.BULLO_SEUL_FORMULAIRE = false;
+    pop.classList.remove('show');
+    mode = 'away';
+    setTimeout(() => {
+      if (!window.BULLO_SEUL_FORMULAIRE && !pop.classList.contains('show')) {
+        cancel();
+        life();
+      }
+    }, 500);
+  };
+  addEventListener('bsa-deconnexion', relancerApresDeconnexion);
+  addEventListener('auth:logout', relancerApresDeconnexion);
   if (!window.BULLO_SEUL_FORMULAIRE) setTimeout(life, 1200);
 }
 
