@@ -2,11 +2,10 @@
    À ajouter dans chaque page publique, juste avant </body> :
    <script type="module" src="js/auth/auth-form.js"></script>                                   */
 import { supabase } from '../config/supabase.js';
-import { deconnecterUtilisateur } from './mascotte3d/utilisateur-tenue.js';
-
-// À appeler au clic sur "Se déconnecter" ou dans ta fonction de logout :
-deconnecterUtilisateur();
-
+import {
+  definirUserIdActif,
+  deconnecterUtilisateur
+} from '../../mascotte3d/utilisateur-tenue.js';
 
 const LOGO = '../img/20260514_122143.jpg', JEU = '/jeu/';
 const OBLIGATOIRE = window.BSA_OBLIGATOIRE === true;   // true = fenêtre bloquante dès l’arrivée (utilisé par la page du jeu)
@@ -317,10 +316,12 @@ async function chargerProfil() {
   if (!session) {
     estConnecte = false;
     profil = null;
+    deconnecterUtilisateur();
     appliquerLangue('fr');
     return null;
   }
   estConnecte = true;
+  definirUserIdActif(session.user.id);
   const { data } = await supabase
     .from('profiles')
     .select('username,display_name,avatar_url,langue')
@@ -384,6 +385,7 @@ function ouvrirProfil() {
 
   $('[data-out]', el).onclick = async () => {
     estConnecte = false;
+    deconnecterUtilisateur();
     appliquerLangue('fr');
     await supabase.auth.signOut();
     location.href = '/';
@@ -414,6 +416,7 @@ function ouvrirProfil() {
         return;
       }
       estConnecte = false;
+      deconnecterUtilisateur();
       appliquerLangue('fr');
       await supabase.auth.signOut();
       location.href = '/';
@@ -426,7 +429,13 @@ window.BSAuth = {
   ouvrir,
   ouvrirOuJouer: async () => { const { data } = await supabase.auth.getSession(); data.session ? (location.href = JEU) : ouvrir({ versJeu: true }); },
   exiger: async () => { const { data } = await supabase.auth.getSession(); if (data.session) return true; ouvrir(); return false; },
-  deconnexion: async () => { estConnecte = false; appliquerLangue('fr'); await supabase.auth.signOut(); location.href = '/'; },
+  deconnexion: async () => {
+    estConnecte = false;
+    deconnecterUtilisateur();
+    appliquerLangue('fr');
+    await supabase.auth.signOut();
+    location.href = '/';
+  },
   getLangue: () => (estConnecte ? langueActuelle : 'fr'),
   setLangue: code => { if (!estConnecte) return appliquerLangue('fr'); appliquerLangue(code); }
 };
@@ -435,9 +444,11 @@ const { data: init } = await supabase.auth.getSession();
 estConnecte = !!init.session;
 window.BSAuth.connecte = estConnecte;
 if (estConnecte) {
+  definirUserIdActif(init.session.user.id);
   await chargerProfil();
   monterNavbar(true);
 } else {
+  deconnecterUtilisateur();
   appliquerLangue('fr');
   monterNavbar(false);
   if (OBLIGATOIRE) ouvrir({ versJeu: true });
@@ -448,9 +459,11 @@ supabase.auth.onAuthStateChange(async (ev, session) => {
   window.BSAuth.connecte = estConnecte;
   if (ev === 'SIGNED_OUT' || !session) {
     profil = null;
+    deconnecterUtilisateur();
     monterNavbar(false);
     appliquerLangue('fr');
   } else if (ev === 'SIGNED_IN') {
+    definirUserIdActif(session.user.id);
     await chargerProfil();
     monterNavbar(true);
   }
