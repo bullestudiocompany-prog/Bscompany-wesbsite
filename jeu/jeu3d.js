@@ -1,7 +1,12 @@
-/* Connexion du gameplay aux jauges, à la progression et aux tenues
+/* Scène 3D du jeu Bullo + connexion aux jauges, à la progression et aux tenues
    par utilisateur actif ('invite' ou compte), sans toucher à Supabase. */
 
-import { obtenirOuCreerUserId } from '../mascotte3d/utilisateur-tenue.js';
+import {
+  obtenirOuCreerUserId,
+  lireTenueUtilisateur,
+  sauverTenueUtilisateur
+} from '../mascotte3d/utilisateur-tenue.js';
+
 import {
   lireJaugesUtilisateur,
   lireProgressionUtilisateur,
@@ -11,83 +16,151 @@ import {
   terminerMissionUtilisateur
 } from '../mascotte3d/jauges-utilisateur.js';
 
-export const etat = {
-  faim: 80,
-  proprete: 80,
-  sommeil: 80,
-  vivante: true,
-  niveau: 1,
-  xp: 0,
-  pieces: 0
-};
+export function creerScene(canvas) {
+  let mascotteApi = null;
+  let etatCourant = null;
 
-export function maj(etatCourant = etat) {
-  const elFaim = document.getElementById('val-faim');
-  const elProprete = document.getElementById('val-proprete');
-  const elSommeil = document.getElementById('val-sommeil');
-  const elNiveau = document.getElementById('val-niveau');
-  const elPieces = document.getElementById('val-pieces');
+  // Tentative de connexion avec mascotte3d/mascotte3d.js si disponible
+  import('../mascotte3d/mascotte3d.js')
+    .then(mod => {
+      if (typeof mod.creerMascotte3D === 'function') {
+        mascotteApi = mod.creerMascotte3D(canvas);
+      } else if (typeof mod.initialiserMascotte3D === 'function') {
+        mascotteApi = mod.initialiserMascotte3D(canvas);
+      }
+      if (etatCourant) {
+        appliquerEtatVisuel(etatCourant);
+      }
+    })
+    .catch(() => {
+      // Secours léger sur le canvas si mascotte3d.js n'expose pas de constructeur
+      dessinerSecours(canvas, etatCourant);
+    });
 
-  if (elFaim) elFaim.textContent = `${Math.round(etatCourant.faim)}%`;
-  if (elProprete) elProprete.textContent = `${Math.round(etatCourant.proprete)}%`;
-  if (elSommeil) elSommeil.textContent = `${Math.round(etatCourant.sommeil)}%`;
-  if (elNiveau) elNiveau.textContent = `Niv. ${etatCourant.niveau}`;
-  if (elPieces) elPieces.textContent = `${etatCourant.pieces}`;
+  function dessinerSecours(cvs, e) {
+    if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    const w = (cvs.width = cvs.clientWidth || window.innerWidth);
+    const h = (cvs.height = cvs.clientHeight || window.innerHeight);
+    ctx.clearRect(0, 0, w, h);
 
-  window.dispatchEvent(new CustomEvent('bsa-etat-maj', { detail: { etat: etatCourant } }));
-}
+    const cx = w / 2;
+    const cy = h * 0.56;
+    const rayon = Math.min(w, h) * 0.16;
 
-export function synchroniserEtatUtilisateur(uid = obtenirOuCreerUserId()) {
-  const jauges = lireJaugesUtilisateur(uid);
-  const prog = lireProgressionUtilisateur(uid);
+    // Corps de Bullo
+    ctx.beginPath();
+    ctx.arc(cx, cy, rayon, 0, Math.PI * 2);
+    ctx.fillStyle = e && e.vivante === false ? '#8c92ac' : '#4fa3ff';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
 
-  // Met à jour l'objet etat utilisé par la scène 3D et l'interface
-  Object.assign(etat, {
-    faim: jauges.faim,
-    proprete: jauges.proprete,
-    sommeil: jauges.sommeil,
-    vivante: jauges.vivante,
-    niveau: prog.niveau,
-    xp: prog.xp,
-    pieces: prog.pieces
-  });
-
-  if (typeof maj === 'function') {
-    maj(etat);
+    // Yeux
+    ctx.fillStyle = '#14194a';
+    ctx.beginPath();
+    ctx.arc(cx - rayon * 0.32, cy - rayon * 0.12, rayon * 0.09, 0, Math.PI * 2);
+    ctx.arc(cx + rayon * 0.32, cy - rayon * 0.12, rayon * 0.09, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  return etat;
-}
+  function appliquerEtatVisuel(e) {
+    if (!e) return;
+    const uid = obtenirOuCreerUserId();
+    const jauges = lireJaugesUtilisateur(uid);
+    const prog = lireProgressionUtilisateur(uid);
+    const tenue = e.tenue ?? lireTenueUtilisateur(uid);
 
-// Quand l'utilisateur nourrit, nettoie, dort ou termine une mission :
-export function actionNourrir(gainFaim = 25) {
-  nourrirUtilisateur(gainFaim, obtenirOuCreerUserId());
-  synchroniserEtatUtilisateur();
-}
+    etatCourant = {
+      ...e,
+      faim: jauges.faim,
+      proprete: jauges.proprete,
+      sommeil: jauges.sommeil,
+      vivante: jauges.vivante,
+      niveau: prog.niveau,
+      xp: prog.xp,
+      pieces: prog.pieces,
+      tenue
+    };
 
-export function actionNettoyer(gainProprete = 30) {
-  nettoyerUtilisateur(gainProprete, obtenirOuCreerUserId());
-  synchroniserEtatUtilisateur();
-}
+    if (mascotteApi) {
+      if (typeof mascotteApi.maj === 'function') mascotteApi.maj(etatCourant);
+      if (typeof mascotteApi.setTenue === 'function') mascotteApi.setTenue(tenue);
+      if (typeof mascotteApi.setEtat === 'function') mascotteApi.setEtat(etatCourant);
+    } else {
+      dessinerSecours(canvas, etatCourant);
+    }
+  }
 
-export function actionDormir(gainSommeil = 35) {
-  dormirUtilisateur(gainSommeil, obtenirOuCreerUserId());
-  synchroniserEtatUtilisateur();
-}
+  function popTexte(texte, couleur = '#fff') {
+    if (mascotteApi && typeof mascotteApi.pop === 'function') {
+      mascotteApi.pop(texte, couleur);
+      return;
+    }
+    const toast = document.getElementById('toast');
+    if (toast) {
+      toast.textContent = texte;
+      toast.style.color = couleur === '#ffd84a' ? '#8a5600' : '#1a2370';
+      toast.classList.add('on');
+      clearTimeout(toast.h);
+      toast.h = setTimeout(() => toast.classList.remove('on'), 1800);
+    }
+  }
 
-export function actionFinMission(missionId, piecesGagnees = 25, xpGagne = 40) {
-  const res = terminerMissionUtilisateur({ missionId, piecesGagnees, xpGagne }, obtenirOuCreerUserId());
-  synchroniserEtatUtilisateur();
-  return res;
-}
-
-// Suivre automatiquement les changements de compte / déconnexion / mise à jour des jauges
-window.addEventListener('bsa-user-change', () => synchroniserEtatUtilisateur());
-window.addEventListener('bsa-jauges', () => synchroniserEtatUtilisateur());
-window.addEventListener('bsa-progression', () => synchroniserEtatUtilisateur());
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => synchroniserEtatUtilisateur(), { once: true });
-} else {
-  synchroniserEtatUtilisateur();
+  return {
+    maj(e) {
+      appliquerEtatVisuel(e || etatCourant || {});
+    },
+    pop(texte, couleur) {
+      popTexte(texte, couleur);
+    },
+    async manger(codeArticle = 'pain') {
+      const uid = obtenirOuCreerUserId();
+      const jauges = nourrirUtilisateur(25, uid);
+      if (mascotteApi && typeof mascotteApi.manger === 'function') {
+        await mascotteApi.manger(codeArticle);
+      }
+      popTexte('+25 🍔', '#9dff6a');
+      return jauges;
+    },
+    async nettoyer() {
+      const uid = obtenirOuCreerUserId();
+      const jauges = nettoyerUtilisateur(30, uid);
+      if (mascotteApi && typeof mascotteApi.nettoyer === 'function') {
+        await mascotteApi.nettoyer();
+      }
+      popTexte('+30 💧', '#7fd4ff');
+      return jauges;
+    },
+    async dormir() {
+      const uid = obtenirOuCreerUserId();
+      const jauges = dormirUtilisateur(35, uid);
+      if (mascotteApi && typeof mascotteApi.dormir === 'function') {
+        await mascotteApi.dormir();
+      }
+      popTexte('+35 🛏️', '#d3a6ff');
+      return jauges;
+    },
+    async habiller(codeTenue) {
+      const uid = obtenirOuCreerUserId();
+      const tenue = sauverTenueUtilisateur(codeTenue, uid);
+      if (mascotteApi && typeof mascotteApi.habiller === 'function') {
+        await mascotteApi.habiller(tenue);
+      }
+      return tenue;
+    },
+    async porter(codeTenue) {
+      const uid = obtenirOuCreerUserId();
+      const tenue = sauverTenueUtilisateur(codeTenue, uid);
+      if (mascotteApi && typeof mascotteApi.porter === 'function') {
+        await mascotteApi.porter(tenue);
+      }
+      return tenue;
+    },
+    terminerMission(opts) {
+      return terminerMissionUtilisateur(opts, obtenirOuCreerUserId());
+    }
+  };
 }
