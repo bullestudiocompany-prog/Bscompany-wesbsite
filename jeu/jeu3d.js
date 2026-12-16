@@ -1,12 +1,7 @@
-/* Connexion du gameplay 3D aux jauges, à la progression et aux tenues
+/* Connexion du gameplay aux jauges, à la progression et aux tenues
    par utilisateur actif ('invite' ou compte), sans toucher à Supabase. */
 
-import {
-  obtenirOuCreerUserId,
-  lireTenueUtilisateur,
-  sauverTenueUtilisateur
-} from '../mascotte3d/utilisateur-tenue.js';
-
+import { obtenirOuCreerUserId } from '../mascotte3d/utilisateur-tenue.js';
 import {
   lireJaugesUtilisateur,
   lireProgressionUtilisateur,
@@ -17,8 +12,6 @@ import {
 } from '../mascotte3d/jauges-utilisateur.js';
 
 export const etat = {
-  userId: obtenirOuCreerUserId(),
-  tenue: lireTenueUtilisateur(),
   faim: 80,
   proprete: 80,
   sommeil: 80,
@@ -28,134 +21,73 @@ export const etat = {
   pieces: 0
 };
 
-function mettreAJourAffichageJauges(etatCourant) {
-  const elFaimVal = document.getElementById('val-faim');
-  const elPropreteVal = document.getElementById('val-proprete');
-  const elSommeilVal = document.getElementById('val-sommeil');
-  const elNiveauVal = document.getElementById('val-niveau');
-  const elPiecesVal = document.getElementById('val-pieces');
-
-  const elBarreFaim = document.getElementById('barre-faim');
-  const elBarreProprete = document.getElementById('barre-proprete');
-  const elBarreSommeil = document.getElementById('barre-sommeil');
-
-  const faimArr = Math.round(etatCourant.faim);
-  const propreteArr = Math.round(etatCourant.proprete);
-  const sommeilArr = Math.round(etatCourant.sommeil);
-
-  if (elFaimVal) elFaimVal.textContent = `${faimArr}%`;
-  if (elPropreteVal) elPropreteVal.textContent = `${propreteArr}%`;
-  if (elSommeilVal) elSommeilVal.textContent = `${sommeilArr}%`;
-  if (elNiveauVal) elNiveauVal.textContent = `Niv. ${etatCourant.niveau}`;
-  if (elPiecesVal) elPiecesVal.textContent = `${etatCourant.pieces}`;
-
-  if (elBarreFaim) elBarreFaim.style.width = `${faimArr}%`;
-  if (elBarreProprete) elBarreProprete.style.width = `${propreteArr}%`;
-  if (elBarreSommeil) elBarreSommeil.style.width = `${sommeilArr}%`;
-}
-
 export function maj(etatCourant = etat) {
-  mettreAJourAffichageJauges(etatCourant);
+  const elFaim = document.getElementById('val-faim');
+  const elProprete = document.getElementById('val-proprete');
+  const elSommeil = document.getElementById('val-sommeil');
+  const elNiveau = document.getElementById('val-niveau');
+  const elPieces = document.getElementById('val-pieces');
+
+  if (elFaim) elFaim.textContent = `${Math.round(etatCourant.faim)}%`;
+  if (elProprete) elProprete.textContent = `${Math.round(etatCourant.proprete)}%`;
+  if (elSommeil) elSommeil.textContent = `${Math.round(etatCourant.sommeil)}%`;
+  if (elNiveau) elNiveau.textContent = `Niv. ${etatCourant.niveau}`;
+  if (elPieces) elPieces.textContent = `${etatCourant.pieces}`;
+
   window.dispatchEvent(new CustomEvent('bsa-etat-maj', { detail: { etat: etatCourant } }));
 }
 
 export function synchroniserEtatUtilisateur(uid = obtenirOuCreerUserId()) {
   const jauges = lireJaugesUtilisateur(uid);
   const prog = lireProgressionUtilisateur(uid);
-  const tenue = lireTenueUtilisateur(uid);
 
-  etat.userId = uid;
-  etat.tenue = tenue;
-  etat.faim = jauges.faim;
-  etat.proprete = jauges.proprete;
-  etat.sommeil = jauges.sommeil;
-  etat.vivante = jauges.vivante;
-  etat.niveau = prog.niveau;
-  etat.xp = prog.xp;
-  etat.pieces = prog.pieces;
+  // Met à jour l'objet etat utilisé par la scène 3D et l'interface
+  Object.assign(etat, {
+    faim: jauges.faim,
+    proprete: jauges.proprete,
+    sommeil: jauges.sommeil,
+    vivante: jauges.vivante,
+    niveau: prog.niveau,
+    xp: prog.xp,
+    pieces: prog.pieces
+  });
 
-  maj(etat);
+  if (typeof maj === 'function') {
+    maj(etat);
+  }
+
   return etat;
 }
 
-/* ---------- Actions sur les besoins ---------- */
-
-export function nourrir(gainFaim = 25) {
-  const uid = obtenirOuCreerUserId();
-  nourrirUtilisateur(gainFaim, uid);
-  return synchroniserEtatUtilisateur(uid);
-}
-
-export function nettoyer(gainProprete = 30) {
-  const uid = obtenirOuCreerUserId();
-  nettoyerUtilisateur(gainProprete, uid);
-  return synchroniserEtatUtilisateur(uid);
-}
-
-export function dormir(gainSommeil = 35) {
-  const uid = obtenirOuCreerUserId();
-  dormirUtilisateur(gainSommeil, uid);
-  return synchroniserEtatUtilisateur(uid);
-}
-
-export function equiperTenue(nomTenue) {
-  const uid = obtenirOuCreerUserId();
-  sauverTenueUtilisateur(nomTenue, uid);
-  return synchroniserEtatUtilisateur(uid);
-}
-
-/* ---------- Bouton "Jouer" & mission accomplie ---------- */
-
-export function validerMissionChoisie({
-  missionId = 'mission-libre',
-  piecesGagnees = 25,
-  xpGagne = 40,
-  coutEnergie = 0
-} = {}) {
-  const uid = obtenirOuCreerUserId();
-  const resultat = terminerMissionUtilisateur({
-    missionId,
-    piecesGagnees,
-    xpGagne,
-    coutEnergie
-  }, uid);
-
-  synchroniserEtatUtilisateur(uid);
-  return resultat;
-}
-
-/* ---------- Initialisation et écoute des événements ---------- */
-
-function initialiserJeu3D() {
+// Quand l'utilisateur nourrit, nettoie, dort ou termine une mission :
+export function actionNourrir(gainFaim = 25) {
+  nourrirUtilisateur(gainFaim, obtenirOuCreerUserId());
   synchroniserEtatUtilisateur();
-
-  // Rafraîchit régulièrement la baisse par seconde (9h max au niveau 1, accélérée selon le niveau)
-  setInterval(() => {
-    synchroniserEtatUtilisateur(obtenirOuCreerUserId());
-  }, 5000);
-
-  window.addEventListener('bsa-user-change', e => {
-    synchroniserEtatUtilisateur(e.detail?.userId || obtenirOuCreerUserId());
-  });
-  window.addEventListener('bsa-jauges', e => {
-    if (!e.detail?.userId || e.detail.userId === obtenirOuCreerUserId()) {
-      synchroniserEtatUtilisateur(obtenirOuCreerUserId());
-    }
-  });
-  window.addEventListener('bsa-progression', e => {
-    if (!e.detail?.userId || e.detail.userId === obtenirOuCreerUserId()) {
-      synchroniserEtatUtilisateur(obtenirOuCreerUserId());
-    }
-  });
-  window.addEventListener('bsa-tenue', e => {
-    if (!e.detail?.userId || e.detail.userId === obtenirOuCreerUserId()) {
-      synchroniserEtatUtilisateur(obtenirOuCreerUserId());
-    }
-  });
 }
+
+export function actionNettoyer(gainProprete = 30) {
+  nettoyerUtilisateur(gainProprete, obtenirOuCreerUserId());
+  synchroniserEtatUtilisateur();
+}
+
+export function actionDormir(gainSommeil = 35) {
+  dormirUtilisateur(gainSommeil, obtenirOuCreerUserId());
+  synchroniserEtatUtilisateur();
+}
+
+export function actionFinMission(missionId, piecesGagnees = 25, xpGagne = 40) {
+  const res = terminerMissionUtilisateur({ missionId, piecesGagnees, xpGagne }, obtenirOuCreerUserId());
+  synchroniserEtatUtilisateur();
+  return res;
+}
+
+// Suivre automatiquement les changements de compte / déconnexion / mise à jour des jauges
+window.addEventListener('bsa-user-change', () => synchroniserEtatUtilisateur());
+window.addEventListener('bsa-jauges', () => synchroniserEtatUtilisateur());
+window.addEventListener('bsa-progression', () => synchroniserEtatUtilisateur());
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initialiserJeu3D, { once: true });
+  document.addEventListener('DOMContentLoaded', () => synchroniserEtatUtilisateur(), { once: true });
 } else {
-  initialiserJeu3D();
+  synchroniserEtatUtilisateur();
 }
